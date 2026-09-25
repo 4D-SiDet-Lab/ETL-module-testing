@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "channels": {
+    "1": {
+      "homed_at": "2026-09-23T12:01:00-05:00",
+      "source": "User-reported existing homing; recorded without moving the laser",
+      "timezone": "America/Chicago"
+    }
+  }
+}

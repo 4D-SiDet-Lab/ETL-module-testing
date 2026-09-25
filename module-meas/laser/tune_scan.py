@@ -4,6 +4,8 @@ import numpy as np
 import glob
 import argparse
 import json
+from laser_homing import load_pixel_positions
+from motion_safety import safe_position_mm
 
 argparser = argparse.ArgumentParser(description="Tune Scan Script")
 argparser.add_argument("--start", type=int, default=96, help="Starting TUNE value (default: 96)")
@@ -13,6 +15,8 @@ argparser.add_argument("--date", type=str, default='Sep10_4', help="Date for out
 argparser.add_argument("--row", type=int, default=0, help="Row number (default: 0)")
 argparser.add_argument("--col", type=int, default=15, help="Column number (default: 15)")
 argparser.add_argument("--moduleid", type=int, default=667, help="Module ID (default: 667)")
+argparser.add_argument("--position", type=safe_position_mm,
+                       help="Measured Y position in mm; bypasses saved pixel positions")
 args = argparser.parse_args()
 
 tune_start = args.start
@@ -28,8 +32,13 @@ coarse_ranges = np.arange(tune_midpoint, tune_end, -5)
 ranges = np.concatenate((fine_ranges, coarse_ranges, [0.0]))
 
 # load pixel position
-with open(f"./outputs/{args.moduleid}/pixel_positions.json", "r") as f:
-    pixel_data = json.load(f)
+if args.position is not None:
+    pixel_pos = args.position
+else:
+    try:
+        pixel_data = load_pixel_positions(f"./outputs/{args.moduleid}/pixel_positions.json")
+    except (ValueError, OSError) as exc:
+        argparser.error(str(exc))
     if f"r{row}c{col}" not in pixel_data["pixels"]:
         print(f"Error: Pixel r{row}c{col} not found in pixel_positions.json")
         sys.exit(1)
@@ -54,6 +63,4 @@ for tune in ranges:
     
     os.system(cd + ";" + analysis)
     os.system("cd -")
-
-
 

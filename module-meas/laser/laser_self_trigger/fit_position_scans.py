@@ -110,6 +110,9 @@ def save_pixel_positions(scans, moduleid, output_root):
                 "row": scan["row"],
                 "column": scan["column"],
                 "source_scan": scan["name"],
+                # The source measurement time must be supplied, never the fit/export time.
+                "measured_at": scan.get("measured_at"),
+                "deprecated": scan.get("measured_at") is None,
                 "position_y_mm": {
                     label: scan["fits"][label]["apex_mm"]
                     for _, label, _, _ in PULSES

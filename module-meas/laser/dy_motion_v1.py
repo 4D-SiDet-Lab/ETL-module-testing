@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 import sys
 import argparse
+from datetime import datetime, timezone
+from laser_homing import HOMING_FILE, record_home, require_homed
 from motion_safety import positive_timeout, safe_position_mm
 
 def resolve_motion_port(port):
@@ -69,12 +71,20 @@ def main():
             print("Inspection complete; no motion or motor-setting commands sent.")
             return
         if args.home:
+            record_home(args.channel, None)
             print(f"Homing Channel {args.channel}...")
             stage.setup_homing(velocity=1.0, channel=args.channel)
-            stage.home(channel=args.channel, timeout=args.timeout)
-            print("Homing complete.")
+            stage.home(channel=args.channel, timeout=args.timeout, force=True)
+            require_homed(stage, args.channel)
+            record_home(args.channel, datetime.now(timezone.utc).isoformat())
+            print(f"Homing complete. Homing date saved to {HOMING_FILE}.")
 
         if args.move is not None:
+            try:
+                require_homed(stage, args.channel)
+            except RuntimeError as exc:
+                print(str(exc), file=sys.stderr)
+                raise SystemExit(1)
             pos = args.move
             print(f"Moving Channel {args.channel} to {pos:.3f} mm...")
     
