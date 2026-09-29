@@ -187,7 +187,12 @@ def print_top_counts(name, values, max_lines=20):
 
 
 def fit_core(values, n_sigma_fit=1.4):
-    """Fit a Gaussian directly to selected event-by-event values."""
+    """Estimate the Gaussian core from events, after a robust outlier prefilter.
+
+    Keep the existing 1.4-RMS core estimator for scan comparisons. Its sigma
+    describes the clipped core, rather than an extrapolated full Gaussian.
+    Extreme tails must not inflate the RMS that defines this core window.
+    """
     values = np.asarray(values, dtype=np.float64)
     values = values[np.isfinite(values)]
     if len(values) < 5:
@@ -195,11 +200,18 @@ def fit_core(values, n_sigma_fit=1.4):
 
     median = np.median(values)
     rms = np.std(values)
+    robust_scale = np.median(np.abs(values - median)) / norm.ppf(0.75)
+    if not np.isfinite(robust_scale) or robust_scale <= 0:
+        return None
+    inliers = values[np.abs(values - median) <= 6.0 * robust_scale]
+    if len(inliers) < 5:
+        return None
+    core_rms = np.std(inliers)
 
-    if not np.isfinite(rms) or rms <= 0:
-        fit_values = values
-    else:
-        fit_values = values[np.abs(values - median) < n_sigma_fit * rms]
+    if not np.isfinite(core_rms) or core_rms <= 0:
+        return None
+    half_window = n_sigma_fit * core_rms
+    fit_values = inliers[np.abs(inliers - median) < half_window]
 
     if len(fit_values) < 3:
         return None
@@ -216,6 +228,13 @@ def fit_core(values, n_sigma_fit=1.4):
         "median": float(median),
         "mean": float(np.mean(values)),
         "rms": float(rms),
+        "method": "unbinned_clipped_core_robust_prefilter_v1",
+        "robust_scale_ns": float(robust_scale),
+        "outlier_cut_nsigma": 6.0,
+        "n_outliers": int(len(values) - len(inliers)),
+        "core_rms_ns": float(core_rms),
+        "n_sigma_fit": float(n_sigma_fit),
+        "fit_range_ns": [float(median - half_window), float(median + half_window)],
         "mu": float(mu),
         "sigma": float(sigma),
         "mu_err": float(mu_err),
@@ -234,9 +253,14 @@ def plot_fit_hist(values, fit, xlabel, title, path, bins=20):
         return
 
     fig, ax = plt.subplots(figsize=(8, 6))
+    display_range = None
+    if fit is not None and fit["sigma"] > 0:
+        half_range = max(4.0 * fit["core_rms_ns"], 5.0 * fit["sigma"])
+        display_range = (fit["median"] - half_range, fit["median"] + half_range)
     counts, edges, _ = ax.hist(
         values,
         bins=bins,
+        range=display_range,
         alpha=0.8,
         edgecolor="black",
         label=f"Selected pairs (N={len(values)})",
@@ -252,13 +276,20 @@ def plot_fit_hist(values, fit, xlabel, title, path, bins=20):
             y,
             linewidth=2,
             label=(
-                "Gaussian core fit\n"
+                "Unbinned clipped-core estimate\n"
                 fr"$\mu$ = {fit['mu']:.4f} ± {fit['mu_err']:.4f} ns" "\n"
                 fr"$\sigma$ = {fit['sigma_ps']:.1f} ± {fit['sigma_err_ps']:.1f} ps" "\n"
-                fr"Pixel $\sigma$ = {fit['sigma_ps']/math.sqrt(2):.1f} ± {fit['sigma_err_ps']:.1f} ps"
+                fr"Pixel $\sigma$ = {fit['sigma_ps']/math.sqrt(2):.1f} ± {fit['sigma_err_ps']/math.sqrt(2):.1f} ps"
             ),
         )
         ax.axvline(fit["mu"], linestyle="--", linewidth=1)
+        ax.axvspan(*fit["fit_range_ns"], color="orange", alpha=0.08,
+                   label=f"Core window: {fit['n_fit']} events")
+        outside = np.count_nonzero((values < edges[0]) | (values > edges[-1]))
+        ax.text(0.98, 0.97,
+                f"Peak view: {outside} pairs outside display\n"
+                f"Robust prefilter: {fit['n_outliers']} outliers",
+                transform=ax.transAxes, ha="right", va="top", fontsize=8)
 
     ax.set_xlabel(xlabel)
     ax.set_ylabel("Events")
@@ -359,7 +390,8 @@ def main():
     print(f"  required L1 diff      = {args.pair_l1_diff}")
     print(f"  TOT-vs-TOA TOA bin   = {args.toa_2d_bin_width:g} codes")
 
-    with uproot.open(input_path) as root_file:
+    # A file object also avoids asynchronous filesystem reads for local data.
+    with input_path.open("rb") as input_stream, uproot.open(input_stream) as root_file:
         tree = root_file[args.tree]
         available = set(tree.keys())
         branches = ["event", "l1counter", "nhits", "bcid", "toa_code", "cal_code", "tot_code"]
