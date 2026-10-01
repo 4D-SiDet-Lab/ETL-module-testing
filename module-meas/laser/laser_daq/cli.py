@@ -49,7 +49,13 @@ def parser_for(kind):
     parser.add_argument("--decode-mode", choices=("auto", "merge-low-high", "merge-high-low", "direct"), default="auto")
     parser.add_argument("--no-analysis", action="store_true")
     parser.add_argument("--dry-run", action="store_true", help="Print validated settings/points without accessing devices")
-    if kind == "position scan":
+    if kind == "qc":
+        parser.set_defaults(row=3, col=15)
+        parser.add_argument("--y-min", type=safe_position_mm, required=True, help="Cable-clear lower Y bound")
+        parser.add_argument("--y-max", type=safe_position_mm, required=True, help="Cable-clear upper Y bound")
+        parser.add_argument("--scan-duration", type=float, default=1.0, help="Seconds per discovery/scan/probe point")
+        parser.add_argument("--tune", type=percent, default=percent("90"))
+    elif kind == "position scan":
         parser.add_argument("--start", type=safe_position_mm, required=True)
         parser.add_argument("--stop", type=safe_position_mm, required=True, help="Excluded end position")
         parser.add_argument("--step", type=float, default=0.1)
@@ -91,7 +97,11 @@ def plan(args, kind):
         args.max_events = 20000
     settings = Settings(**{field.name: getattr(args, field.name) for field in fields(Settings)})
     settings.reference_args()  # validate baseline contents without opening devices
-    if kind == "position scan":
+    if kind == "qc":
+        from .qc import validate_qc
+        validate_qc(settings, args.y_min, args.y_max, args.scan_duration)
+        points = []  # current Y and the adaptive centers are read during execution
+    elif kind == "position scan":
         points = [Point(pos, float(args.tune)) for pos in position_range(args.start, args.stop, args.step)]
     elif kind == "tune scan":
         position = args.position
@@ -122,8 +132,21 @@ def main(kind="acquisition", argv=None):
     except (ValueError, KeyError, OSError, argparse.ArgumentTypeError) as exc:
         parser.error(str(exc))
     if args.dry_run:
-        print(json.dumps({"settings": asdict(settings), "points": [asdict(point) for point in points],
-                          "analysis": not args.no_analysis, "output_dir": args.output_dir}, indent=2))
+        report = {"settings": asdict(settings), "points": [asdict(point) for point in points],
+                  "analysis": not args.no_analysis, "output_dir": args.output_dir}
+        if kind == "qc":
+            from .qc import DISCOVERY_TOT_MARGIN
+            report["qc"] = {"rows": [3, 2, 1, 0], "col": 15,
+                            "y_limits_mm": [args.y_min, args.y_max], "scan_duration": args.scan_duration,
+                            "scan_half_width_mm": 1.0, "step_mm": 0.1, "next_row_offset_mm": -1.3,
+                            "initial_position": "measure each allowed pixel separately at current Y; require r3c15 highest mean TOT",
+                            "discovery_tot_margin": DISCOVERY_TOT_MARGIN}
+        print(json.dumps(report, indent=2))
+        return 0
+    if kind == "qc":
+        from .qc import run_qc
+        run_qc(settings, args.output_dir, tune=float(args.tune), y_min=args.y_min,
+               y_max=args.y_max, scan_duration=args.scan_duration, analysis=not args.no_analysis)
         return 0
     run_scan(settings, points, args.output_dir, analysis=not args.no_analysis)
     return 0

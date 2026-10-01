@@ -2,6 +2,9 @@
 
 New entry points:
 
+- `python -m laser_daq {acquire,position,tune,qc}`: shared entry point; adaptive
+  r3c15 through r0c15 QC is described in [the QC guide](../docs/laser_qc.md).
+
 - `laser_acquire.py`: one selected-pixel point.
 - `position_y_scan_v2.py`: position sequence at an explicit TUNE value.
 - `tune_scan_v2.py`: TUNE sequence at one position, using the saved TOT1 pixel position by default.

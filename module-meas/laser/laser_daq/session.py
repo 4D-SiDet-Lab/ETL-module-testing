@@ -1,6 +1,7 @@
 """One hardware owner, reused across points; no device is opened on import."""
 
 from copy import copy
+from dataclasses import replace
 from pathlib import Path
 import sys
 import time
@@ -51,6 +52,36 @@ class HardwareSession:
 
             self.stage = Thorlabs.KinesisMotor(self.settings.stage_port,
                 scale=(409600, 1, 1), is_rack_system=True)
+
+    def current_position(self):
+        self._open_stage()
+        return self._position()
+
+    def select_qc_pixels(self, rows):
+        """QC allowlist only; reuse selected-pixel setup and keep all others off."""
+        rows = tuple(rows)
+        if not rows or any(row not in (3, 2, 1, 0) for row in rows) or self.settings.col != 15:
+            raise ValueError("QC permits only r3c15, r2c15, r1c15, r0c15")
+        self.stop()
+        if reference.read_node(self.kcu, self.settings.rb, "TRIG_ENABLE") != 0:
+            raise RuntimeError("Trigger stop readback failed; refusing pixel changes")
+        self.settings = replace(self.settings, row=rows[0])
+        self.args.row = rows[0]
+        reference.configure_laser_pixel(self.etroc, self.args)
+        for row in rows:
+            dac = reference.pixel_dac_value(row, 15, self.args, self.args._baseline_dac_map)
+            if not 0 <= dac < 1023:
+                raise ValueError(f"QC active DAC invalid for r{row}c15")
+            reference.set_l1a_delay(self.etroc, self.settings.l1a_delay, row, 15)
+            for name, value in (("DAC", dac), ("QInjEn", 0), ("disTrigPath", 0), ("disDataReadout", 0)):
+                self.etroc.wr_reg(name, value, row=row, col=15)
+                if self.etroc.rd_reg(name, row=row, col=15) != value:
+                    raise RuntimeError(f"QC register readback failed: r{row}c15 {name}")
+
+    def disable_qc_pixels(self):
+        self.stop()
+        for name, value in (("disTrigPath", 1), ("disDataReadout", 1), ("DAC", 1023)):
+            self.etroc.wr_reg(name, value, broadcast=True)
 
     def _position(self):
         channel = self.settings.stage_channel

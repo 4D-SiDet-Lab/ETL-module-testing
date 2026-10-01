@@ -23,13 +23,17 @@ def records_to_arrays(records, include_raw=False):
 
 
 class RootEventWriter(reference.RootEventWriter):
+    def __init__(self, path, include_raw=False, enabled=True):
+        super().__init__(path, include_raw=include_raw, enabled=enabled)
+        if enabled:
+            records_to_arrays([], include_raw)  # load array dependencies before triggering
+            self.file.mktree("Events", self.branch_types)
+            self.tree = self.file["Events"]
+            self.tree_created = True
+
     def extend(self, records):
         if not self.enabled or not records:
             return
         arrays = records_to_arrays(records, self.include_raw)
-        if not self.tree_created:
-            self.file.mktree("Events", self.branch_types)
-            self.tree = self.file["Events"]
-            self.tree_created = True
         self.tree.extend(arrays)
         self.n_records += len(records)
