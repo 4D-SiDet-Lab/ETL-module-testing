@@ -1,0 +1,11 @@
+{
+  "description": "Entirely invented positions and DACs; not a hardware calibration or clearance envelope",
+  "initial_y_mm": 48.2,
+  "simulation_y_limits_mm": [42.0, 50.0],
+  "pixels": {
+    "r3c15": {"center_y_mm": 48.28, "active_dac": 434},
+    "r2c15": {"center_y_mm": 46.95, "active_dac": 434},
+    "r1c15": {"center_y_mm": 45.68, "active_dac": 434},
+    "r0c15": {"center_y_mm": 44.35, "active_dac": 434}
+  }
+}

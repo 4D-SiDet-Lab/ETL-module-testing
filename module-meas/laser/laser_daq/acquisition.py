@@ -52,8 +52,9 @@ def acquire(session, settings, directory, *, check_external=lambda: None,
         start = clock.monotonic()
         writer.submit(payload)
         timings["submit_seconds"] += clock.monotonic() - start
-        if nonempty_chunks >= 10 and not totals["data"]:
-            raise RuntimeError("FIFO words observed but no data decoded in ten nonempty chunks")
+        if (nonempty_chunks >= 10 and not totals["data"]
+                and not (totals["headers"] and totals["trailers"])):
+            raise RuntimeError("FIFO words observed but no data or valid event framing decoded in ten nonempty chunks")
         return True
 
     try:
@@ -61,6 +62,16 @@ def acquire(session, settings, directory, *, check_external=lambda: None,
         session.ensure_ready()
         start_status = session.status()
         start_lost = session.lost_words()
+        # A late stale word can arrive during trigger-readiness/status queries.
+        # HardwareSession can drain it with triggers verified stopped; adapters
+        # without that operation retain the strict nonempty-FIFO rejection.
+        settle = getattr(session, "settle_fifo", None)
+        start_deadline = clock.monotonic() + 1.
+        while start_status["rx_fifo"] != 0 and start_status["trig_enable"] == 0 and callable(settle):
+            if clock.monotonic() >= start_deadline:
+                raise TimeoutError("FIFO did not settle empty before enabling acquisition")
+            settle()
+            start_status = session.status()
         if start_status["rx_fifo"] != 0 or start_status["trig_enable"] != 0:
             raise RuntimeError("Run must start with triggers stopped and FIFO empty")
         trigger_start = clock.monotonic()
@@ -118,6 +129,22 @@ def acquire(session, settings, directory, *, check_external=lambda: None,
             try:
                 writer.check()
                 read_and_record()
+                # Trigger/data pipelines can deliver a final word after the first
+                # drain. Require two empty readbacks, separated by a short wait.
+                drain_deadline = clock.monotonic() + 1.0
+                empty_checks = 0
+                while empty_checks < 2:
+                    if session.status()["rx_fifo"] == 0:
+                        empty_checks += 1
+                    else:
+                        empty_checks = 0
+                        writer.check()
+                        read_and_record()
+                    remaining = drain_deadline - clock.monotonic()
+                    if remaining <= 0:
+                        raise TimeoutError("FIFO did not settle empty within one second after stopping triggers")
+                    if empty_checks < 2:
+                        clock.sleep(min(.005, remaining))
             except BaseException as exc:
                 cleanup_errors.append("Final drain: " + repr(exc))
         try:
@@ -142,6 +169,7 @@ def acquire(session, settings, directory, *, check_external=lambda: None,
         "wall_seconds": clock.monotonic() - wall_start, "trigger_seconds": trigger_seconds,
         "timings": dict(timings), "writer": writer_metrics,
         "start_status": start_status, "final_status": final_status, "lost_words_delta": lost_delta,
+        "pre_run_discarded_raw32_words": getattr(session, "pre_run_discarded_raw32_words", 0),
         "totals": dict(totals), "hitmap_16x16": hitmap,
         "top_pixels": reference.top_hitmap_pixels(hitmap), "bad_chunks": bad_chunks,
         "quality_flagged": bool(bad_chunks or lost_delta),

@@ -36,7 +36,7 @@ def analyze(directory, row, col):
 
 
 class AnalysisPool:
-    def __init__(self, enabled=True, max_pending=2, worker=analyze):
+    def __init__(self, enabled=True, max_pending=8, worker=analyze):
         if max_pending < 1:
             raise ValueError("max_pending must be positive")
         self.enabled, self.max_pending, self.worker = enabled, max_pending, worker

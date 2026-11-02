@@ -101,6 +101,20 @@ class PlanningTests(unittest.TestCase):
         factory.assert_not_called()
 
 
+class TuneZTests(unittest.TestCase):
+    def test_tune_scan_can_hold_z(self):
+        with tempfile.TemporaryDirectory() as directory:
+            argv = ["--baseline-yaml", BASELINE, "--output-dir", f"{directory}/scan", "--row", "0",
+                    "--position", "38.33", "--values", "96.5", "96.4"]
+            args = parser_for("tune scan").parse_args(argv + ["--z", "9.925"])
+            _, points = plan(args, "tune scan")
+            self.assertEqual([(p.tune, p.z_mm) for p in points], [(96.5, 9.925), (96.4, 9.925)])
+            _, points = plan(parser_for("tune scan").parse_args(argv), "tune scan")
+            self.assertTrue(all(p.z_mm is None for p in points))
+            with self.assertRaises(Exception):
+                plan(parser_for("tune scan").parse_args(argv + ["--z", "51"]), "tune scan")
+
+
 class OutputTests(unittest.TestCase):
     def test_uint64_raw_and_empty_jagged_vectors(self):
         import awkward as ak
@@ -321,6 +335,79 @@ class FakeWriter:
 
 
 class AcquisitionTests(unittest.TestCase):
+    def test_stale_word_arriving_during_readiness_is_drained_before_start(self):
+        class StaleSession(FakeSession):
+            def __init__(self, clock):
+                super().__init__(clock)
+                self.stale = True
+
+            def status(self):
+                state = super().status()
+                state["rx_fifo"] = int(self.stale)
+                return state
+
+            def settle_fifo(self):
+                assert not self.running
+                self.stale = False
+                self.pre_run_discarded_raw32_words = 250
+
+            def start(self):
+                assert not self.stale
+                super().start()
+
+        session = StaleSession(FakeClock())
+        result = self.run_acquisition(settings(max_events=None, duration=.1), session)
+        self.assertTrue(result["complete"])
+        self.assertEqual(result["pre_run_discarded_raw32_words"], 250)
+        self.assertEqual(result["start_status"]["rx_fifo"], 0)
+
+    def test_duration_scan_accepts_valid_empty_events_outside_the_beam(self):
+        session = FakeSession(FakeClock(), rate=10)
+        chunk = payload([])
+        chunk["summary"].update(raw32_words=4, decoded_words=2, headers=1, trailers=1,
+                                data=0, selected_pixel_hits=0, unknown=0)
+        session.read_chunk = Mock(return_value=(chunk["summary"], chunk))
+        result = self.run_acquisition(settings(max_events=None, duration=.1), session)
+        self.assertTrue(result["complete"])
+        self.assertGreaterEqual(result["nonempty_chunks"], 10)
+        self.assertEqual(result["totals"]["selected_pixel_hits"], 0)
+
+    def test_unknown_words_still_fail_decode_guard(self):
+        session = FakeSession(FakeClock(), rate=10)
+        chunk = payload([])
+        chunk["summary"].update(raw32_words=4, decoded_words=2, headers=0, trailers=0,
+                                data=0, selected_pixel_hits=0, unknown=2)
+        session.read_chunk = Mock(return_value=(chunk["summary"], chunk))
+        with self.assertRaisesRegex(RuntimeError, "no data or valid event framing"):
+            self.run_acquisition(settings(max_events=None, duration=.1), session)
+        self.assertFalse(session.running)
+
+    def test_late_fifo_word_is_drained_before_point_is_accepted(self):
+        class LateWordSession(FakeSession):
+            def __init__(self, clock):
+                super().__init__(clock)
+                self.started = False
+                self.final_checks = 0
+
+            def start(self):
+                super().start()
+                self.started = True
+
+            def status(self):
+                result = super().status()
+                if self.started and not self.running:
+                    self.final_checks += 1
+                    # A delayed word arrives after the first empty readback.
+                    result["rx_fifo"] = int(self.final_checks == 2)
+                return result
+
+        session = LateWordSession(FakeClock())
+        result = self.run_acquisition(settings(max_events=None, duration=.1), session)
+        self.assertTrue(result["complete"])
+        self.assertEqual(session.calls.count("drain"), 2)
+        self.assertEqual(result["final_status"]["rx_fifo"], 0)
+        self.assertFalse(session.running)
+
     def run_acquisition(self, config, session, **kwargs):
         with tempfile.TemporaryDirectory() as temp:
             return acquire(session, config, temp, clock=session.clock, writer_factory=FakeWriter, **kwargs)
@@ -386,6 +473,20 @@ class AcquisitionTests(unittest.TestCase):
 
 
 class SessionTests(unittest.TestCase):
+    def test_reset_drains_stale_words_with_triggers_stopped_before_start(self):
+        session = HardwareSession(settings())
+        session.kcu, session.rb, session.fifo = Mock(), Mock(), Mock()
+        session.fifo.get_occupancy.side_effect = [0, 1, 0, 0]
+        session.fifo.read_block.return_value.value.return_value = [0] * 250
+        with patch("laser_daq.session.reference.reset_event_counter"), \
+                patch("laser_daq.session.reference.read_node", return_value=0), \
+                patch("laser_daq.session.time.sleep"):
+            session.reset()
+        session.rb.self_trig_stop.assert_called_once()
+        session.rb.self_trig_start.assert_not_called()
+        session.fifo.read_block.assert_called_once_with(250, dispatch=True)
+        self.assertEqual(session.pre_run_discarded_raw32_words, 250)
+
     def test_unsafe_api_target_rejected_before_any_device_calls(self):
         session = HardwareSession(settings())
         session.stop = Mock()
@@ -406,6 +507,7 @@ class SessionTests(unittest.TestCase):
         session.df_factory = Mock()
         session.ensure_ready = Mock()
         with patch("laser_daq.session.reference.read_node", return_value=0), \
+             patch.object(session, "_open_laser"), \
              patch("laser_daq.session.pilas.apply_tune") as tune:
             session.prepare(Point(49.5, 90), "/tmp")
             session.prepare(Point(49.5, 89), "/tmp")
@@ -419,10 +521,47 @@ class SessionTests(unittest.TestCase):
         session.stage = Mock()
         session.stage.get_position.return_value = 49.5
         session.stage.get_status.return_value = ["enabled"]
-        with patch("laser_daq.session.reference.read_node", return_value=0):
+        with patch("laser_daq.session.reference.read_node", return_value=0), \
+             patch.object(session, "_open_laser"):
             with self.assertRaisesRegex(RuntimeError, "homed"):
                 session.prepare(Point(49.6, 90), "/tmp")
         session.stage.move_to.assert_not_called()
+
+    def test_unhomed_disabled_or_moving_x_stage_blocks_y_motion_and_start(self):
+        for x_status, message in ((["enabled"], "X stage .channel 2. is not currently homed"),
+                                  (["homed", "tracking"], "X stage .channel 2. is not enabled"),
+                                  (["homed", "enabled", "moving_fw"], "channel 2 must already be homed and stationary")):
+            session = HardwareSession(settings())
+            session.kcu = session.rb = Mock()
+            session.labjack = Mock()
+            session.stage = Mock()
+            session.stage.get_position.return_value = 49.5
+            session.stage.get_status.side_effect = lambda channel: (
+                ["homed", "enabled"] if channel == 1 else x_status)
+            with patch("laser_daq.session.reference.read_node", return_value=0), \
+                 patch.object(session, "_open_laser"):
+                with self.assertRaisesRegex(RuntimeError, message):
+                    session.prepare(Point(49.6, 90), "/tmp")
+                with self.assertRaisesRegex(RuntimeError, message):
+                    session.start()
+            session.stage.move_to.assert_not_called()
+            session.rb.self_trig_start.assert_not_called()
+
+    def test_stage_connection_refuses_slow_velocity_on_either_channel(self):
+        from types import SimpleNamespace
+        from laser_homing import MAX_VELOCITY_RAW
+        for slow in (1, 2):
+            stage = Mock()
+            stage.get_velocity_parameters.side_effect = lambda channel, scale: SimpleNamespace(
+                max_velocity=1280 if channel == slow else MAX_VELOCITY_RAW)
+            devices = SimpleNamespace(Thorlabs=SimpleNamespace(KinesisMotor=Mock(return_value=stage)))
+            session = HardwareSession(settings())
+            with patch.dict("sys.modules", {"pylablib.devices": devices}):
+                with self.assertRaisesRegex(RuntimeError, f"channel {slow}. max velocity"):
+                    session.current_position()
+            self.assertIsNone(session.stage)
+            stage.close.assert_called_once()
+            stage.move_to.assert_not_called()
 
     def test_submicron_requested_step_is_not_skipped(self):
         session = HardwareSession(settings())
@@ -434,6 +573,7 @@ class SessionTests(unittest.TestCase):
         session.df_factory = Mock()
         session.ensure_ready = Mock()
         with patch("laser_daq.session.reference.read_node", return_value=0), \
+             patch.object(session, "_open_laser"), \
              patch("laser_daq.session.pilas.apply_tune"):
             session.prepare(Point(49.5001, 90), "/tmp")
         session.stage.move_to.assert_called_once_with(49.5001, channel=1)

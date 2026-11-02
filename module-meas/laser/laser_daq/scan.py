@@ -13,8 +13,9 @@ from .session import HardwareSession
 
 
 def run_scan(settings, points, directory, *, analysis=True,
-             session_factory=HardwareSession, acquire_point=acquire, analysis_factory=AnalysisPool):
-    points = [Point(point.position_mm, point.tune) for point in points]
+             session_factory=HardwareSession, acquire_point=acquire, analysis_factory=AnalysisPool,
+             on_point=None, check_external=lambda: None):
+    points = [Point(point.position_mm, point.tune, point.z_mm) for point in points]
     if not points:
         raise ValueError("Scan has no points")
     # Also verify the baseline's structure and selected DAC before any device access.
@@ -33,6 +34,7 @@ def run_scan(settings, points, directory, *, analysis=True,
         with session_factory(settings) as session:
             manifest["hardware_setup_seconds"] = session.setup_seconds
             for index, point in enumerate(points):
+                check_external()
                 jobs.wait_for_capacity()
                 point_dir = directory / (
                     f"point_{index:04d}_tune{point.tune:g}_r{settings.row}c{settings.col}_"
@@ -46,11 +48,16 @@ def run_scan(settings, points, directory, *, analysis=True,
                 item.update(state=state, prepare_seconds=time.monotonic() - prepare_start,
                             status="acquiring")
                 write_json(point_dir / "point.json", item)
-                result = acquire_point(session, settings, point_dir, check_external=jobs.check)
+                def check_analysis():
+                    jobs.check()
+                    check_external()
+                result = acquire_point(session, settings, point_dir, check_external=check_analysis)
                 item.update(status="acquired", quality_flagged=result["quality_flagged"],
                             event_count=result["final_status"]["event_cnt"])
                 write_json(point_dir / "point.json", item)
                 write_json(directory / "scan.json", manifest)
+                if on_point is not None:
+                    on_point(item)
                 jobs.submit(point_dir, settings.row, settings.col)
                 print(f"[SCAN] Point {index + 1}/{len(points)} acquired: {point_dir}", flush=True)
     except BaseException as exc:

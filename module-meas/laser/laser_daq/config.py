@@ -3,21 +3,26 @@
 from dataclasses import asdict, dataclass
 import math
 from pathlib import Path
+import os
 from types import SimpleNamespace
 
 import dy_laser_self_trigger_standalone_v12 as reference
 from motion_safety import safe_position_mm
 from pilas_controller import percent
+from labjack_controller import position_mm as safe_z_mm
 
 
 @dataclass(frozen=True)
 class Point:
     position_mm: float
     tune: float
+    z_mm: float | None = None
 
     def __post_init__(self):
         safe_position_mm(self.position_mm)
         percent(str(self.tune))
+        if self.z_mm is not None:
+            safe_z_mm(self.z_mm)
 
 
 @dataclass(frozen=True)
@@ -35,7 +40,8 @@ class Settings:
     l1a_delay: int = 36
     stage_port: str = "/dev/ttyUSB0"
     stage_channel: int = 1
-    pilas_port: str = "/dev/ttyUSB1"
+    pilas_port: str = os.environ.get("PILAS_PORT", "auto")
+    labjack_port: str = "auto"
     max_events: int | None = 20000
     duration: float | None = None
     timeout: float = 180.0
