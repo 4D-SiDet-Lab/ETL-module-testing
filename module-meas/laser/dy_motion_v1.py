@@ -11,7 +11,9 @@ def resolve_motion_port(port):
     from serial.tools import list_ports
 
     ports = list(list_ports.comports())
-    candidates = [p.device for p in ports if p.vid == 0x0403 and p.pid == 0xFAF0]
+    candidates = [p.device for p in ports if p.vid == 0x0403 and p.pid == 0xFAF0
+                  and "labjack" not in p.description.lower().replace(" ", "")
+                  and not (getattr(p, "serial_number", None) or "").startswith("49")]
     if len(candidates) != 1:
         available = ", ".join(f"{p.device} ({p.description})" for p in ports) or "none"
         raise RuntimeError(
