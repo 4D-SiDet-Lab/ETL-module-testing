@@ -58,6 +58,26 @@ def positive_l1_diff(l1_next, l1_prev, rollover):
     return np.where(diff < 0, diff + rollover, diff)
 
 
+def align_to_hits(values, hit_counts):
+    """Return one value per hit for a branch stored per hit or once per event.
+
+    The layout is decided from each event's entry count, not from the total
+    length: one event with an extra hit and another with none give equal hit
+    and event totals, and treating per-event BCID/L1 as per-hit then shifts
+    them by one hit between those events (r12c13, 2026-10-30 MIP scan).
+    """
+    flat = ak.to_numpy(ak.flatten(values, axis=None))
+    if values.ndim > 1:
+        counts = ak.to_numpy(ak.num(values, axis=1))
+    else:
+        counts = np.ones(len(values), dtype=np.int64)
+    if np.array_equal(counts, hit_counts):
+        return flat, "hit-level"
+    if np.all(counts == 1):
+        return np.repeat(flat, hit_counts), "event-level -> repeated per hit"
+    raise ValueError("entries per event match neither the hit counts nor one per event")
+
+
 
 def finite_range(values, pad=0.5):
     values = np.asarray(values)
@@ -449,21 +469,12 @@ def main():
     # one value per event, while toa/cal/tot/row/col contain one value per hit.
     # Flatten each branch and infer its storage level from its leaf count.
     def selected_flat_numpy(values, dtype, branch_name):
-        flat_values = ak.to_numpy(ak.flatten(values, axis=None)).astype(dtype)
-        if len(flat_values) == n_total_hits:
-            hit_values = flat_values
-            storage_level = "hit-level"
-        elif len(flat_values) == n_events:
-            hit_values = np.repeat(flat_values, hit_counts)
-            storage_level = "event-level -> repeated per hit"
-        else:
-            raise RuntimeError(
-                f"Cannot align branch '{branch_name}': found {len(flat_values)} "
-                f"leaf values, expected either {n_events} event values or "
-                f"{n_total_hits} hit values."
-            )
+        try:
+            hit_values, storage_level = align_to_hits(values, hit_counts)
+        except ValueError as exc:
+            raise RuntimeError(f"Cannot align branch '{branch_name}': {exc}.") from None
         print(f"  branch {branch_name:<10}: {storage_level}")
-        return hit_values[pixel_mask_flat]
+        return hit_values.astype(dtype)[pixel_mask_flat]
 
     print("\nBranch alignment:")
     hit_event = selected_flat_numpy(arrays["event"], np.int64, "event")

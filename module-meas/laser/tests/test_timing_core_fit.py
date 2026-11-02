@@ -43,5 +43,26 @@ class TimingCoreFitTests(unittest.TestCase):
         self.assertIsNone(timing.fit_core([np.nan, np.inf, 1]))
 
 
+class BranchAlignmentTests(unittest.TestCase):
+    def test_extra_hit_and_empty_event_do_not_shift_event_branches(self):
+        # One two-hit event and one empty event: 5 hits in 5 events, the case
+        # that misread per-event BCID/L1 as per-hit (r12c13 MIP point).
+        import awkward as ak
+
+        hit_counts = np.array([1, 2, 1, 0, 1])
+        toa, level = timing.align_to_hits(ak.Array([[1], [2, 9], [3], [], [5]]), hit_counts)
+        self.assertEqual((toa.tolist(), level), ([1, 2, 9, 3, 5], "hit-level"))
+        bcid, level = timing.align_to_hits(ak.Array([[10], [20], [30], [40], [50]]), hit_counts)
+        self.assertEqual((bcid.tolist(), level), ([10, 20, 20, 30, 50], "event-level -> repeated per hit"))
+        l1, _ = timing.align_to_hits(ak.Array([1, 2, 3, 4, 5]), hit_counts)
+        self.assertEqual(l1.tolist(), [1, 2, 2, 3, 5])
+
+    def test_unmatched_layout_is_refused(self):
+        import awkward as ak
+
+        with self.assertRaises(ValueError):
+            timing.align_to_hits(ak.Array([[1, 2], [3], [4]]), np.array([1, 1, 2]))
+
+
 if __name__ == "__main__":
     unittest.main()
