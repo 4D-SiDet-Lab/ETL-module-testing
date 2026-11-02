@@ -4,6 +4,8 @@ New entry points:
 
 - `python -m laser_daq {acquire,position,tune,qc}`: shared entry point; adaptive
   r3c15 through r0c15 QC is described in [the QC guide](../docs/laser_qc.md).
+  `mip` finds each pixel's TUNE for mean TOT 100 and its resolution, for columns
+  15/14/13 along the measured Y–Z tilt ([MIP resolution guide](../docs/laser_mip.md)).
 
 - `laser_acquire.py`: one selected-pixel point.
 - `position_y_scan_v2.py`: position sequence at an explicit TUNE value.
@@ -35,6 +37,7 @@ source setup.sh
   --output-dir laser_self_trigger/refactored_position_scan \
   --dry-run
 
+# Tune scans accept --z MM to hold (and lock-check) the lab jack height.
 # Validate a tune scan at a newly measured position.
 .venv/bin/python tune_scan_v2.py \
   --baseline-yaml results/667/2026-09-14-15-25-57/module_667_etroc_1_baseline_auto.yaml \
@@ -80,7 +83,7 @@ Every point and every motion boundary validates a finite **0 <= position < 60 mm
 
 The stage must already be homed and stationary, with a position inside the envelope. This code issues no homing commands. It skips a move only if the readback is within one controller position count (1/409600 mm) of the target, waits for commanded moves to finish, and verifies the final readback within 0.001 mm. The actual readback is recorded. Stage channel 1 and `/dev/ttyUSB0` are defaults. TUNE is validated in 0..100 with 0.1 resolution, using the existing PILAS protocol/readback checks on `/dev/ttyUSB1`.
 
-These software checks validate commands and readbacks; they are not a physical travel interlock. Normal shutdown stops DAQ triggers and closes connections, leaving the stage and TUNE at the last requested point. It does not move to a park/home position or change the laser's emission setting.
+These software checks validate commands and readbacks; they are not a physical travel interlock. Normal shutdown stops DAQ triggers and closes connections, leaving the stage and TUNE at the last requested point. It does not move to a park/home position or change the laser's emission setting. Software never switches emission on or off (see [docs/pilas_tune.md](../docs/pilas_tune.md#laser-emission-is-manual-only)); every session, point, and trigger start instead requires the operator to have turned emission on at the controller.
 
 ## Output and tuning
 

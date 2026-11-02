@@ -103,6 +103,30 @@ def parser_for(kind):
         parser.add_argument("--y-min", type=safe_position_mm, required=True, help="Cable-clear lower Y bound")
         parser.add_argument("--y-max", type=safe_position_mm, required=True, help="Cable-clear upper Y bound")
         parser.add_argument("--tune", type=percent, required=True)
+    elif kind == "mip":
+        parser.set_defaults(row=0, col=15)
+        parser.add_argument("--tilt-json", required=True,
+                            help="yz_diagnostics.json of a `laser_daq yz --rows-json` scan: per-pixel apex Y "
+                                 "and the apex Z-vs-Y tilt line")
+        parser.add_argument("--z-source", choices=("line", "apex"), default="line",
+                            help="Z of each spot: on the fitted tilt line (default) or the pixel's own apex")
+        parser.add_argument("--rows", type=int, nargs="+", default=list(range(16)), help="Rows, in scan order")
+        parser.add_argument("--cols", type=int, nargs="+", default=[15, 14, 13],
+                            help="Columns read from each column-15 spot, in order (thresholds only; X never moves)")
+        parser.add_argument("--y-min", type=safe_position_mm, required=True, help="Cable-clear lower Y bound")
+        parser.add_argument("--y-max", type=safe_position_mm, required=True, help="Cable-clear upper Y bound")
+        parser.add_argument("--tune-guess", type=percent, default=percent("96.4"),
+                            help="First search TUNE (later pixels start from the previous result)")
+        parser.add_argument("--target-tot", type=float, default=100.)
+        parser.add_argument("--tot-tolerance", type=float, default=2.5,
+                            help="Accepted |mean TOT - target| of the confirming acquisition")
+        parser.add_argument("--coarse-step", type=percent, default=percent("2"))
+        parser.add_argument("--fine-step", type=percent, default=percent("0.2"))
+        parser.add_argument("--search-duration", type=float, default=2., help="Seconds per TUNE search point")
+        parser.add_argument("--low-rate-duration", type=float, default=60.,
+                            help="Timed confirming acquisition when the rate cannot reach the event target")
+        parser.add_argument("--max-confirm", type=int, default=3,
+                            help="Confirming acquisitions per pixel, correcting TUNE along the fitted slope")
     elif kind == "z scan":
         parser.add_argument("--position", type=safe_position_mm, required=True, help="Fixed Y position")
         parser.add_argument("--start", type=float, default=0.)
@@ -202,6 +226,15 @@ def plan(args, kind):
         validate_rows(settings, args.rows, args.first_center, args.z, args.y_min, args.y_max,
                       float(args.tune), args.direction)
         points = []  # windows follow each row's fitted center
+    elif kind == "mip":
+        from .mip import tilt_positions, validate_mip
+        args.positions, args.tilt = tilt_positions(args.tilt_json, args.rows, args.z_source)
+        validate_mip(settings, args.positions, args.rows, args.cols, args.y_min, args.y_max,
+                     float(args.tune_guess), target=args.target_tot, tolerance=args.tot_tolerance,
+                     coarse=float(args.coarse_step), fine=float(args.fine_step),
+                     search_seconds=args.search_duration, low_rate_seconds=args.low_rate_duration,
+                     max_confirm=args.max_confirm)
+        points = []  # TUNE values are searched per pixel
     elif kind == "z scan":
         from .yz import inclusive_axis
         points = [Point(args.position, float(args.tune), z)
@@ -262,6 +295,14 @@ def main(kind="acquisition", argv=None):
                                                                        * PIXEL_PITCH_MM, 4)
                                                      for i, r in enumerate(args.rows)},
                               "next_window": "previous fitted center + direction * 1.3 mm"}
+        if kind == "mip":
+            report["analysis"] = "resolution per final acquisition" if not args.no_analysis else False
+            report["mip"] = {"tilt": args.tilt, "rows": args.rows, "cols": args.cols,
+                             "spots": {f"r{r}c15": args.positions[r] for r in args.rows},
+                             "target_tot": args.target_tot, "tot_tolerance": args.tot_tolerance,
+                             "tune_guess": float(args.tune_guess), "coarse_step": float(args.coarse_step),
+                             "fine_step": float(args.fine_step), "search_seconds": args.search_duration,
+                             "low_rate_seconds": args.low_rate_duration, "max_confirm": args.max_confirm}
         if kind == "locate":
             from .locate import raster
             y, z, positions = raster(args.y_min, args.y_max, args.z_start, args.z_stop, args.step)
@@ -293,6 +334,15 @@ def main(kind="acquisition", argv=None):
         run_row_scan(settings, args.output_dir, rows=args.rows, first_center=args.first_center, z=args.z,
                      tune=float(args.tune), y_min=args.y_min, y_max=args.y_max, direction=args.direction,
                      max_events=settings.max_events)
+        return 0
+    if kind == "mip":
+        from .mip import run_mip
+        run_mip(settings, args.output_dir, positions=args.positions, tilt=args.tilt, rows=args.rows,
+                cols=args.cols, tune_guess=float(args.tune_guess), y_min=args.y_min, y_max=args.y_max,
+                target=args.target_tot, tolerance=args.tot_tolerance, coarse=float(args.coarse_step),
+                fine=float(args.fine_step), search_seconds=args.search_duration,
+                low_rate_seconds=args.low_rate_duration, max_confirm=args.max_confirm,
+                analysis=not args.no_analysis)
         return 0
     if kind == "locate":
         from .locate import run_locate
