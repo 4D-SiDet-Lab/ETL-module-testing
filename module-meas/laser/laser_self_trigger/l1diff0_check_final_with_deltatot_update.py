@@ -108,7 +108,7 @@ def save_hist(values, bins, xlabel, ylabel, title, path, logy=False):
         plt.yscale("log")
     plt.grid(alpha=0.3)
     plt.tight_layout()
-    plt.savefig(path, dpi=150)
+    plt.savefig(path, dpi=300)
     plt.close()
 
 
@@ -126,7 +126,7 @@ def save_scatter(x, y, xlabel, ylabel, title, path):
     plt.title(title)
     plt.grid(alpha=0.3)
     plt.tight_layout()
-    plt.savefig(path, dpi=150)
+    plt.savefig(path, dpi=300)
     plt.close()
 
 def stepped_bins(values, width=1.0):
@@ -173,7 +173,7 @@ def save_hist2d_unitbins(x, y, xlabel, ylabel, title, path, logz=True,
     plt.title(title)
     plt.grid(alpha=0.2)
     plt.tight_layout()
-    plt.savefig(path, dpi=150)
+    plt.savefig(path, dpi=300)
     plt.close()
 
 def print_top_counts(name, values, max_lines=20):
@@ -297,7 +297,7 @@ def plot_fit_hist(values, fit, xlabel, title, path, bins=20):
     ax.legend(fontsize=9)
     ax.grid(alpha=0.25)
     fig.tight_layout()
-    fig.savefig(path, dpi=150)
+    fig.savefig(path, dpi=300)
     plt.close(fig)
 
 
@@ -731,7 +731,7 @@ def main():
     ax.legend(fontsize=9)
     ax.grid(alpha=0.3)
     plt.tight_layout()
-    plt.savefig(outdir / f"tot_per_pulse_{tag}.png", dpi=150)
+    plt.savefig(outdir / f"tot_per_pulse_{tag}.png", dpi=300)
     plt.close()
 
     # Distribution of signed and absolute pulse-to-pulse TOT differences.
@@ -826,7 +826,7 @@ def main():
     ax.legend(fontsize=9)
     ax.grid(alpha=0.3)
     plt.tight_layout()
-    plt.savefig(outdir / f"toa_code_per_pulse_{tag}.png", dpi=150)
+    plt.savefig(outdir / f"toa_code_per_pulse_{tag}.png", dpi=300)
     plt.close()
 
     # Keep the calibrated TOA-in-ns overlay as a separate diagnostic.
@@ -841,7 +841,7 @@ def main():
     ax.legend(fontsize=9)
     ax.grid(alpha=0.3)
     plt.tight_layout()
-    plt.savefig(outdir / f"toa_ns_per_pulse_{tag}.png", dpi=150)
+    plt.savefig(outdir / f"toa_ns_per_pulse_{tag}.png", dpi=300)
     plt.close()
 
     # DeltaT vs DeltaBCID scatter. This should collapse to DeltaBCID=2 for the FIX selection.

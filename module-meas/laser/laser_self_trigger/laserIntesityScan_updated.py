@@ -8,7 +8,7 @@ matplotlib.use("Agg")  # Non-interactive backend
 import matplotlib.pyplot as plt
 
 curr_directory = os.getcwd()
-project_folder = "Sep02"
+project_folder = "outputs/Sep02"
 path = f"{curr_directory}/{project_folder}"
 filenames = sorted(
     f for f in glob.glob(f"{path}/*")
@@ -80,7 +80,7 @@ tot_series = [
 ]
 
 # --- Plot 1: TOT vs Pixel Timing Resolution ---
-fig, ax = plt.subplots(figsize=(10.5, 6.8), dpi=140)
+fig, ax = plt.subplots(figsize=(10.5, 6.8), dpi=300)
 
 for label, x_val, x_err, color, marker in tot_series:
     ax.errorbar(
@@ -110,11 +110,11 @@ ax.spines["top"].set_visible(False)
 ax.spines["right"].set_visible(False)
 
 plt.tight_layout()
-fig.savefig(f"{path}/TOT_vs_Resolution.png", dpi=200)
+fig.savefig(f"{path}/TOT_vs_Resolution.png", dpi=300)
 plt.close(fig)
 
 # --- Plot 2: Laser Tune vs TOT ---
-fig, ax = plt.subplots(figsize=(12.5, 6.8), dpi=140)
+fig, ax = plt.subplots(figsize=(12.5, 6.8), dpi=300)
 
 for label, y_val, y_err, color, marker in tot_series:
     ax.errorbar(
@@ -146,11 +146,11 @@ ax.spines["top"].set_visible(False)
 ax.spines["right"].set_visible(False)
 
 plt.tight_layout()
-fig.savefig(f"{path}/LaserTune_vs_TOT.png", dpi=200)
+fig.savefig(f"{path}/LaserTune_vs_TOT.png", dpi=300)
 plt.close(fig)
 
 # --- Plot 3: Laser Tune vs Pixel Timing Resolution ---
-fig, ax = plt.subplots(figsize=(12.5, 6.8), dpi=140)
+fig, ax = plt.subplots(figsize=(12.5, 6.8), dpi=300)
 
 ax.errorbar(
     tune_vals,
@@ -181,7 +181,7 @@ ax.spines["top"].set_visible(False)
 ax.spines["right"].set_visible(False)
 
 plt.tight_layout()
-fig.savefig(f"{path}/LaserTune_vs_Resolution.png", dpi=200)
+fig.savefig(f"{path}/LaserTune_vs_Resolution.png", dpi=300)
 plt.close(fig)
 
 print("Saved plots successfully:")

@@ -196,7 +196,7 @@ if args.compare_tunes:
     raise SystemExit(0)
 
 curr_directory = os.getcwd()
-project_folder = "outputs/Sep28/Siglent_r3c15_tune_scan_run1/"
+project_folder = "/home/daq/timing_daq/module_test_sw/laser_self_trigger/outputs/Sep02"
 path = f"{curr_directory}/{project_folder}"
 filenames = sorted(
     f for f in glob.glob(f"{path}/*")

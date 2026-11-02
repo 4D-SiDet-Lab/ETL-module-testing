@@ -50,7 +50,7 @@ tot_series = [
     ("TOT2", "tot2_ns", "tot2_uncertainty_ns", "#ff7f0e", "s"),
 ]
 
-fig, ax = plt.subplots(figsize=(10.5, 6.8), dpi=140)
+fig, ax = plt.subplots(figsize=(10.5, 6.8), dpi=300)
 
 for label, value_col, error_col, color, marker in tot_series:
     ax.errorbar(
@@ -85,7 +85,7 @@ plt.tight_layout()
 # fig.savefig(f"{path}/TOT_vs_Resolution.png", dpi=200, bbox_inches="tight")
 # ax.show()
 
-fig, ax = plt.subplots(figsize=(12.5, 6.8), dpi=140)
+fig, ax = plt.subplots(figsize=(12.5, 6.8), dpi=300)
 
 for label, value_col, error_col, color, marker in tot_series:
     ax.errorbar(
@@ -122,7 +122,7 @@ plt.tight_layout()
 # fig.savefig(f"{path}/BV_vs_tot.png", dpi=200, bbox_inches="tight")
 plt.show()
 
-fig, ax = plt.subplots(figsize=(12.5, 6.8), dpi=140)
+fig, ax = plt.subplots(figsize=(12.5, 6.8), dpi=300)
 
 resolution_series = [
     ("After correction", "resolution_ps_after", "#d62728", "s"),
