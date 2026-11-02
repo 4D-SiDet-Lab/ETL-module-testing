@@ -5,6 +5,25 @@ select auto/manual mode. Commands execute immediately; there is no `--apply`
 step or expected/minimum/maximum TUNE argument. Importing the module opens no
 hardware.
 
+## Laser emission is manual only
+
+**Software must never switch the laser on (or off).** Laser emission with the
+enclosure open is dangerous, so turning the laser on is always a deliberate
+physical action by a person at the controller: the key switch, then the
+front-panel ON button. The key is the primary physical control; the ON button is
+the backup that keeps emission off if the key is left on.
+
+The PILAS manual (section 3.3 and the RS232 command list) documents remote
+emission commands: `ld=1`/`ld=0` (pulsed) and `cw=1`/`cw=0` (CW). They are
+deliberately not supported. `exchange()` in `pilas_controller.py` refuses any
+`ld=` or `cw=` command with `PermissionError` before writing to the port, and a
+regression test (`test_software_never_switches_emission`) enforces this.
+Do not add a bypass, a "laser on" option to a scan, or a direct serial write of
+these commands. Decided with the operator on 2026-10-28.
+
+Software may only *read* the emission state and refuse to take data when it is
+off (see "Emission button" below).
+
 ## Usage
 
 Activate the environment containing `pyserial`, then select your laser port:
@@ -43,6 +62,25 @@ settings. Unexpected replies stop the operation. Writes are never retried or
 rolled back: if a TUNE write fails after switching mode, manual mode may remain
 active. Emission, trigger, frequency, and saved settings are not commanded.
 
+## Acquisition requires a connected laser
+
+`python -m laser_daq` (acquire, position, tune, and QC), its wrapper scripts,
+and `dy_laser_self_trigger_standalone_v12.py` check the PILAS port before
+configuring hardware or moving the stage. If the port is absent, acquisition
+exits with status 1 and reports:
+
+```text
+Error: The laser is turned off. Please turn it on before trying to take data.
+```
+
+Acquisition defaults to `PILAS_PORT` when set, otherwise discovers the observed
+PILAS adapters by serial number (`A505ZP7D` or `BG01VUC3`) or a PILAS device
+description. Use `--pilas-port` for another adapter. A Thorlabs APT port is
+rejected as a laser port. The shared hardware session verifies the PILAS
+protocol before DAQ configuration and rechecks port presence before each point
+and before enabling acquisition triggers. `--dry-run` remains available with
+the laser disconnected.
+
 ## Protocol and verification
 
 Protocol reference: [manufacturer's PILAS sample manual](https://contentnktphotonics.s3.eu-central-1.amazonaws.com/PILAS/PILAS%20Manual%20Sample%20EU.pdf),
@@ -50,6 +88,20 @@ sections 3.3, 3.4.4, and 6. Commands end with CR and replies with CRLF.
 `tune=0861` requests 86.1%; `tm=0` selects manual and `tm=1` selects automatic.
 Setting commands acknowledge with `done`. The 15-field `mState?` reply reports
 mode in field 6 and TUNE in hundredths of a percent in field 14.
+
+**Emission button.** Field 2 of `mState?` follows the front-panel emission
+button: 1 = on, 0 = off. This was verified on the AEb controller on 2026-10-28
+by toggling the button while polling; only field 2 changed. With the button off
+(key on), the controller still answers and its 40 kHz trigger keeps running
+(field 12 read 40009), but no light reaches the sensor and acquisitions record
+no signal. Data taking therefore requires field 2 = 1:
+
+- `laser_daq` checks it when the session opens, at every point, before every
+  trigger start, and after every `locate` count probe.
+- `dy_laser_self_trigger_standalone_v12.py` checks it at startup, at the start of
+  each acquisition, and before each hitmap-scan pixel.
+- `python pilas_controller.py --check-emission` exits 1 unless it is on
+  (read-only; it sends only `version?` and `mState?`).
 
 TUNE controls pulse amplitude/width. **Lower TUNE increases pulse amplitude.**
 The script validates the protocol range, not experiment-specific optical limits.
@@ -116,4 +168,3 @@ frequency, or persistent-storage commands were sent. Interlock state stayed 0;
 pulsed-emission state stayed 1; trigger source stayed internal at 40 MHz.
 These are controller register reports, not measurements of optical output.
 Temperature varied slightly during the test.
-

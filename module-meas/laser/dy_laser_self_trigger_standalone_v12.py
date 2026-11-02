@@ -1483,6 +1483,8 @@ def drain_fifo_once(fifo, args):
 ## start triggers, read/decode FIFO chunks, accumulate summaries and hitmaps,
 ## then stop triggers and perform a final FIFO drain
 def acquire(rb, kcu, rb_num, etroc, fifo, df, args, output_dir, trigger_info):
+    from pilas_controller import check_emission
+    check_emission(args.pilas_port)  # also requires the port to be visible
     banner("ACQUISITION")
 
     reset_event_counter(kcu, rb_num)
@@ -1658,6 +1660,8 @@ def acquire(rb, kcu, rb_num, etroc, fifo, df, args, output_dir, trigger_info):
 ## reading the FIFO after each per-pixel trigger window, and accumulating
 ## per-trigger-pixel summaries plus the full run hitmap
 def acquire_scan_hitmap(rb, kcu, rb_num, etroc, fifo, df, args, output_dir, trigger_info):
+    from pilas_controller import check_emission
+    check_emission(args.pilas_port)  # also requires the port to be visible
     banner("SCAN HITMAP ACQUISITION")
 
     rows = parse_index_range(args.scan_rows, "scan rows")
@@ -1703,6 +1707,7 @@ def acquire_scan_hitmap(rb, kcu, rb_num, etroc, fifo, df, args, output_dir, trig
 
     try:
         for chunk_idx, (row, col) in enumerate(scan_pixels):
+            check_emission(args.pilas_port)
             args.row = row
             args.col = col
 
@@ -1954,7 +1959,7 @@ def parse_args():
     parser.add_argument("--motion-channel", type=int, choices=(1, 2), default=1)
     parser.add_argument("--motion-timeout", type=positive_timeout, default=60.0,
                         help="Seconds to wait for stage movement; helper gets 30 additional seconds for connection/cleanup")
-    parser.add_argument("--pilas-port", default="/dev/ttyUSB1", help="Serial port for pilas_controller.py")
+    parser.add_argument("--pilas-port", default=os.environ.get("PILAS_PORT", "auto"), help="PILAS port; default PILAS_PORT or known-adapter discovery")
     parser.add_argument("--tune", type=float, help="Tune laser power to target value (non-negative)")
     return parser.parse_args()
 
@@ -1983,6 +1988,12 @@ def main():
         pass
 
     args = parse_args()
+    from pilas_controller import check_emission, require_laser_port
+    try:
+        args.pilas_port = require_laser_port(args.pilas_port)
+        check_emission(args.pilas_port)
+    except RuntimeError as exc:
+        raise SystemExit(f"Error: {exc}") from None
     if (args.trigger_link is None) != (args.trigger_uplink_sel is None):
         raise ValueError(
             "--trigger-link and --trigger-uplink-sel must be provided together"
