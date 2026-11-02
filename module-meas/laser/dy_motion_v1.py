@@ -2,7 +2,8 @@
 import sys
 import argparse
 from datetime import datetime, timezone
-from laser_homing import HOMING_FILE, record_home, require_homed
+from laser_homing import (AXIS_CHANNELS, HOMING_FILE, MAX_VELOCITY_MM_S, configure_velocity,
+                          record_home, require_enabled, require_homed, require_motion_ready)
 from motion_safety import positive_timeout, safe_position_mm
 
 def resolve_motion_port(port):
@@ -32,10 +33,13 @@ def main():
     parser.add_argument("--home", action="store_true", help="Home the stage before moving")
     parser.add_argument("--inspect", action="store_true", help="Read identity, position, status and velocity without moving")
     parser.add_argument("--move", type=safe_position_mm, help="Absolute target in mm (0 <= position < 60)")
-    parser.add_argument("--channel", type=int, choices=(1, 2), default=1, help="Channel number (1 or 2)")
+    axis = parser.add_mutually_exclusive_group()
+    axis.add_argument("--channel", type=int, choices=(1, 2), help="Channel number (1=Y, 2=X; default 1)")
+    axis.add_argument("--axis", choices=sorted(AXIS_CHANNELS), help="Axis name instead of --channel")
     parser.add_argument("--timeout", type=positive_timeout, default=60.0,
                         help="Maximum seconds to wait for each home or move (default: 60)")
     args = parser.parse_args()
+    args.channel = AXIS_CHANNELS[args.axis] if args.axis else (args.channel or 1)
 
     if args.inspect and (args.home or args.move is not None):
         parser.error("--inspect cannot be combined with --home or --move")
@@ -73,17 +77,24 @@ def main():
             print("Inspection complete; no motion or motor-setting commands sent.")
             return
         if args.home:
+            try:
+                require_enabled(stage, args.channel)  # before invalidating the saved home
+            except RuntimeError as exc:
+                print(str(exc), file=sys.stderr)
+                raise SystemExit(1)
             record_home(args.channel, None)
             print(f"Homing Channel {args.channel}...")
             stage.setup_homing(velocity=1.0, channel=args.channel)
             stage.home(channel=args.channel, timeout=args.timeout, force=True)
             require_homed(stage, args.channel)
+            configure_velocity(stage, args.channel)
             record_home(args.channel, datetime.now(timezone.utc).isoformat())
-            print(f"Homing complete. Homing date saved to {HOMING_FILE}.")
+            print(f"Homing complete; max velocity set to {MAX_VELOCITY_MM_S:g} mm/s. "
+                  f"Homing date saved to {HOMING_FILE}.")
 
         if args.move is not None:
             try:
-                require_homed(stage, args.channel)
+                require_motion_ready(stage, args.channel)
             except RuntimeError as exc:
                 print(str(exc), file=sys.stderr)
                 raise SystemExit(1)

@@ -1,6 +1,34 @@
 Laser motion checks the controller's live `homed` status before moving. If it
 is not homed, motion exits and asks the operator to run
-`dy_motion_v1.py --home`. The history file alone does not authorize movement.
+`dy_motion_v1.py --home --channel N`. The history file alone does not authorize movement.
+
+The BSC203 stage uses channel 1 for Y and channel 2 for X. `--axis y` and
+`--axis x` are aliases for `--channel 1` and `--channel 2`:
+
+```bash
+.venv/bin/python dy_motion_v1.py --home --axis y
+.venv/bin/python dy_motion_v1.py --home --axis x
+```
+
+After a power loss the BSC203 reverts to a stored max move velocity of about
+6e-5 mm/s (raw 1280), so `--home` also sets that channel's max velocity to
+5 mm/s (raw 109936640; acceleration is left at 0.86 mm/s²) and verifies the
+readback before saving the homing record. The setting is not written to the
+controller's flash; re-homing after every power loss restores it.
+
+Each channel must also be enabled with its front-panel button on the APT
+controller (light green). The stage has no encoder, so a disabled channel still
+counts steps and reports moves and homing as complete without the stage moving.
+The controller's status bit 31 (`enabled`) follows the button; this was confirmed
+on 2026-10-28 by turning both channels off (status `0x80101400` → `0x00101400`).
+`--home` refuses a disabled channel without invalidating its saved homing record.
+After re-enabling a channel, re-home it, since its position may have shifted
+while the drive was off.
+
+Each channel is locked independently: a move on either axis is refused unless
+that channel reports `enabled`, `homed` and a 5 mm/s max velocity. `laser_daq` scans move only Y, but they refuse Y
+motion and trigger start unless both X and Y are homed, stationary, and at 5 mm/s
+(and, for Z scans, the lab jack is homed).
 
 `laser_homing.json` records homing completion by channel. Channel 1 was seeded
 from the operator's report: September 23, 2026 at 12:01 PM America/Chicago.

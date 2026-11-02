@@ -10,6 +10,11 @@ from unittest.mock import Mock, patch
 import dy_motion_v1 as motion
 import dy_laser_self_trigger_standalone_v12 as acquisition
 from motion_safety import positive_timeout
+from laser_homing import MAX_VELOCITY_RAW
+
+
+def configured(max_velocity=MAX_VELOCITY_RAW):
+    return SimpleNamespace(min_velocity=0, acceleration=3875, max_velocity=max_velocity)
 
 
 class MotionCliTests(unittest.TestCase):
@@ -34,7 +39,8 @@ class MotionCliTests(unittest.TestCase):
         stage = Mock()
         stage.get_position.return_value = 49.0
         stage.wait_move.side_effect = TimeoutError("stuck")
-        stage.get_status.return_value = ["homed"]
+        stage.get_status.return_value = ["homed", "enabled"]
+        stage.get_velocity_parameters.return_value = configured()
         devices = SimpleNamespace(Thorlabs=SimpleNamespace(KinesisMotor=Mock(return_value=stage)))
         with patch.dict(sys.modules, {"pylablib.devices": devices}), \
                 patch.object(sys, "argv", ["motion", "--port", "/dev/fake", "--move", "49.5", "--timeout", "2"]), \
@@ -63,11 +69,107 @@ class MotionCliTests(unittest.TestCase):
         stage.stop.assert_not_called()
         stage.close.assert_called_once()
 
+    def test_unhomed_x_axis_move_exits_without_motion(self):
+        stage = Mock()
+        stage.get_position.return_value = 10.0
+        stage.get_status.side_effect = lambda channel: ["homed"] if channel == 1 else ["enabled"]
+        devices = SimpleNamespace(Thorlabs=SimpleNamespace(KinesisMotor=Mock(return_value=stage)))
+        stderr = io.StringIO()
+        with patch.dict(sys.modules, {"pylablib.devices": devices}), \
+                patch.object(sys, "argv", ["motion", "--port", "/dev/fake", "--axis", "x", "--move", "10"]), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr):
+            with self.assertRaises(SystemExit) as exc:
+                motion.main()
+        self.assertEqual(exc.exception.code, 1)
+        self.assertIn("X stage (channel 2)", stderr.getvalue())
+        self.assertIn("dy_motion_v1.py --home --channel 2", stderr.getvalue())
+        stage.move_to.assert_not_called()
+        stage.home.assert_not_called()
+        stage.close.assert_called_once()
+
+    def test_x_axis_homes_channel_2(self):
+        stage = Mock()
+        stage.get_position.return_value = 0.0
+        stage.get_status.return_value = ["homed", "enabled"]
+        devices = SimpleNamespace(Thorlabs=SimpleNamespace(KinesisMotor=Mock(return_value=stage)))
+        with patch.dict(sys.modules, {"pylablib.devices": devices}), \
+                patch.object(sys, "argv", ["motion", "--port", "/dev/fake", "--axis", "x", "--home"]), \
+                patch.object(motion, "record_home") as record, \
+                contextlib.redirect_stdout(io.StringIO()):
+            stage.get_velocity_parameters.return_value = configured()
+            motion.main()
+        stage.home.assert_called_once_with(channel=2, timeout=60.0, force=True)
+        stage.setup_velocity.assert_called_once_with(max_velocity=MAX_VELOCITY_RAW, channel=2, scale=False)
+        self.assertEqual(record.call_args_list[0].args, (2, None))
+        self.assertEqual(record.call_args.args[0], 2)
+
+    def test_axis_and_channel_are_exclusive(self):
+        with patch.object(sys, "argv", ["motion", "--axis", "x", "--channel", "1", "--inspect"]), \
+                contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                motion.main()
+
+    def test_slow_power_on_velocity_blocks_move(self):
+        stage = Mock()
+        stage.get_position.return_value = 0.0
+        stage.get_status.return_value = ["homed", "enabled"]
+        stage.get_velocity_parameters.return_value = configured(1280)
+        devices = SimpleNamespace(Thorlabs=SimpleNamespace(KinesisMotor=Mock(return_value=stage)))
+        stderr = io.StringIO()
+        with patch.dict(sys.modules, {"pylablib.devices": devices}), \
+                patch.object(sys, "argv", ["motion", "--port", "/dev/fake", "--move", "1"]), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr):
+            with self.assertRaises(SystemExit):
+                motion.main()
+        self.assertIn("not 5 mm/s", stderr.getvalue())
+        self.assertIn("--home --channel 1", stderr.getvalue())
+        stage.get_velocity_parameters.assert_called_with(channel=1, scale=False)
+        stage.move_to.assert_not_called()
+        stage.setup_velocity.assert_not_called()
+
+    def test_home_not_recorded_if_velocity_readback_wrong(self):
+        stage = Mock()
+        stage.get_position.return_value = 0.0
+        stage.get_status.return_value = ["homed", "enabled"]
+        stage.get_velocity_parameters.return_value = configured(1280)
+        devices = SimpleNamespace(Thorlabs=SimpleNamespace(KinesisMotor=Mock(return_value=stage)))
+        with patch.dict(sys.modules, {"pylablib.devices": devices}), \
+                patch.object(sys, "argv", ["motion", "--port", "/dev/fake", "--home"]), \
+                patch.object(motion, "record_home") as record, \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaisesRegex(RuntimeError, "max velocity"):
+                motion.main()
+        self.assertEqual([c.args for c in record.call_args_list], [(1, None)])
+        stage.stop.assert_called_once_with(channel=1, sync=False)
+
+    def test_disabled_channel_blocks_move_and_home(self):
+        for action in (["--move", "1"], ["--home"]):
+            stage = Mock()
+            stage.get_position.return_value = 0.0
+            stage.get_status.return_value = ["homed", "tracking", "digio1"]  # front-panel channel off
+            stage.get_velocity_parameters.return_value = configured()
+            devices = SimpleNamespace(Thorlabs=SimpleNamespace(KinesisMotor=Mock(return_value=stage)))
+            stderr = io.StringIO()
+            with patch.dict(sys.modules, {"pylablib.devices": devices}), \
+                    patch.object(sys, "argv", ["motion", "--port", "/dev/fake", "--axis", "x", *action]), \
+                    patch.object(motion, "record_home") as record, \
+                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr):
+                with self.assertRaises(SystemExit) as exc:
+                    motion.main()
+            self.assertEqual(exc.exception.code, 1)
+            self.assertIn("X stage (channel 2) is not enabled", stderr.getvalue())
+            record.assert_not_called()  # the saved home is kept when nothing moved
+            stage.move_to.assert_not_called()
+            stage.home.assert_not_called()
+            stage.setup_homing.assert_not_called()
+            stage.close.assert_called_once()
+
     def test_home_records_only_verified_success(self):
         for failure in (False, True):
             stage = Mock()
             stage.get_position.return_value = 0.0
-            stage.get_status.return_value = ["homed"]
+            stage.get_status.return_value = ["homed", "enabled"]
+            stage.get_velocity_parameters.return_value = configured()
             if failure:
                 stage.home.side_effect = TimeoutError("stuck")
             devices = SimpleNamespace(Thorlabs=SimpleNamespace(KinesisMotor=Mock(return_value=stage)))
