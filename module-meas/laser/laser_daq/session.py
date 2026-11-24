@@ -7,7 +7,7 @@ import sys
 import time
 
 import dy_laser_self_trigger_standalone_v12 as reference
-from motion_safety import safe_position_mm
+from motion_safety import check_position_mm, check_xy_move
 from laser_homing import AXIS_CHANNELS, require_homed, require_velocity
 from labjack_controller import position_mm as safe_z_mm
 import pilas_controller as pilas
@@ -136,7 +136,8 @@ class HardwareSession:
         # Y motion or trigger start, even though scans move only stage_channel.
         for channel in STAGE_CHANNELS:
             require_homed(self.stage, channel)
-        position = safe_position_mm(self.stage.get_position(channel=self.settings.stage_channel))
+        position = check_position_mm(self.stage.get_position(channel=self.settings.stage_channel),
+                                     self.settings.stage_channel)
         for channel in STAGE_CHANNELS:
             status = self.stage.get_status(channel=channel)
             if "homed" not in status or any(
@@ -166,7 +167,7 @@ class HardwareSession:
 
     def prepare(self, point, directory):
         # Validate again at the hardware boundary, even for programmatic callers.
-        target = safe_position_mm(point.position_mm)
+        target = check_position_mm(point.position_mm, self.settings.stage_channel)
         tune = pilas.percent(str(point.tune))
         if point.z_mm is not None:
             safe_z_mm(point.z_mm)
@@ -180,6 +181,10 @@ class HardwareSession:
             self._open_labjack()
             self.labjack.require_homed()  # Check both axes before either moves.
         if abs(current - target) > POSITION_STEP_MM:
+            # _position() already required both axes homed and stationary.
+            check_xy_move(self.settings.stage_channel, target,
+                          x=self.stage.get_position(channel=AXIS_CHANNELS["x"]),
+                          y=self.stage.get_position(channel=AXIS_CHANNELS["y"]))
             self.stage.move_to(target, channel=self.settings.stage_channel)
             self.stage.wait_move(channel=self.settings.stage_channel, timeout=30)
         actual = self._position()

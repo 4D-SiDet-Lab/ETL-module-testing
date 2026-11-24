@@ -33,7 +33,7 @@ class LegacyScanTests(unittest.TestCase):
         self.assertIn("--move 49.5 --tune 0.0", commands[0])
 
     def test_tune_scan_rejects_unsafe_position_before_acquisition(self):
-        argv = ["tune_scan.py", "--position", "60"]
+        argv = ["tune_scan.py", "--position", "100"]
         with patch.object(sys, "argv", argv), patch("os.system") as system, \
                 contextlib.redirect_stderr(io.StringIO()):
             with self.assertRaises(SystemExit):

@@ -87,6 +87,28 @@ class MotionCliTests(unittest.TestCase):
         stage.home.assert_not_called()
         stage.close.assert_called_once()
 
+    def test_keep_out_corner_blocks_move(self):
+        for argv, x, y, homed in ((["--move", "95"], 60.0, 10.0, (1, 2)),
+                                  (["--axis", "x", "--move", "92"], 10.0, 80.0, (1, 2)),
+                                  (["--move", "10"], 60.0, 10.0, (1,))):  # X not homed
+            stage = Mock()
+            stage.get_position.side_effect = lambda channel: {1: y, 2: x}[channel]
+            stage.get_status.side_effect = lambda channel: (["homed", "enabled"] if channel in homed
+                                                             else ["enabled"])
+            stage.get_velocity_parameters.return_value = configured()
+            devices = SimpleNamespace(Thorlabs=SimpleNamespace(KinesisMotor=Mock(return_value=stage)))
+            stderr = io.StringIO()
+            with self.subTest(argv=argv), patch.dict(sys.modules, {"pylablib.devices": devices}), \
+                    patch.object(sys, "argv", ["motion", "--port", "/dev/fake", *argv]), \
+                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr):
+                with self.assertRaises(SystemExit) as exc:
+                    motion.main()
+                self.assertEqual(exc.exception.code, 1)
+                self.assertRegex(stderr.getvalue(), "keep-out corner|not currently homed")
+                stage.move_to.assert_not_called()
+                stage.stop.assert_not_called()
+                stage.close.assert_called_once()
+
     def test_x_axis_homes_channel_2(self):
         stage = Mock()
         stage.get_position.return_value = 0.0
@@ -188,22 +210,46 @@ class MotionCliTests(unittest.TestCase):
                 self.assertEqual(record.call_args_list[0].args, (1, None))
             stage.close.assert_called_once()
 
-    def test_inspect_never_moves_or_stops(self):
+    def run_inspect(self, *extra):
         stage = Mock()
         stage.get_position.return_value = 0.006
         stage.get_status_n.return_value = 0x80101000
         devices = SimpleNamespace(Thorlabs=SimpleNamespace(KinesisMotor=Mock(return_value=stage)))
+        stdout = io.StringIO()
         with patch.dict(sys.modules, {"pylablib.devices": devices}), \
-                patch.object(sys, "argv", ["motion", "--port", "/dev/fake", "--inspect"]), \
-                contextlib.redirect_stdout(io.StringIO()):
+                patch.object(sys, "argv", ["motion", "--port", "/dev/fake", "--inspect", *extra]), \
+                contextlib.redirect_stdout(stdout):
             motion.main()
-        self.assertEqual(stage.get_velocity_parameters.call_count, 2)
-        stage.get_homing_parameters.assert_called_once_with(channel=1)
-        stage.get_limit_switch_parameters.assert_called_once_with(channel=1)
         stage.move_to.assert_not_called()
         stage.home.assert_not_called()
         stage.stop.assert_not_called()
+        stage.setup_velocity.assert_not_called()
         stage.close.assert_called_once()
+        return stage, stdout.getvalue()
+
+    def test_inspect_reads_both_axes_without_raw(self):
+        stage, out = self.run_inspect()
+        self.assertEqual([c.kwargs["channel"] for c in stage.get_homing_parameters.call_args_list], [2, 1])
+        self.assertIn("X stage (channel 2)", out)
+        self.assertIn("Y stage (channel 1)", out)
+        self.assertNotIn("Raw", out)
+        stage.get_status_n.assert_not_called()
+
+    def test_inspect_verbose_adds_raw(self):
+        stage, out = self.run_inspect("--verbose")
+        self.assertEqual(out.count("Raw status: 0x80101000"), 2)
+        self.assertEqual(stage.get_velocity_parameters.call_count, 4)
+
+    def test_inspect_single_axis(self):
+        stage, out = self.run_inspect("--axis", "x")
+        stage.get_homing_parameters.assert_called_once_with(channel=2)
+        self.assertNotIn("Y stage", out)
+
+    def test_verbose_requires_inspect(self):
+        with patch.object(sys, "argv", ["motion", "--port", "/dev/fake", "--move", "1", "--verbose"]), \
+                contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                motion.main()
 
     def test_parent_bounds_connection_hang_and_forwards_options(self):
         args = SimpleNamespace(move_y=49.5, motion_port="/dev/ttyUSB2",

@@ -5,7 +5,7 @@ import glob
 import argparse
 import json
 from laser_homing import load_pixel_positions
-from motion_safety import safe_position_mm
+from motion_safety import TRAVEL_MAX_MM, safe_position_mm
 
 argparser = argparse.ArgumentParser(description="Tune Scan Script")
 argparser.add_argument("--start", type=int, default=96, help="Starting TUNE value (default: 96)")
@@ -50,8 +50,8 @@ for tune in ranges:
         print(f"Tune {tune} is too small!! You might break something!")
         break
     
-    if pixel_pos >= 60.0:
-        print(f"Position {pixel_pos} is too large!! You might break something!")
+    if not 0 <= pixel_pos < TRAVEL_MAX_MM[1]:
+        print(f"Position {pixel_pos} is outside 0 <= Y < {TRAVEL_MAX_MM[1]:g} mm!! You might break something!")
         break
 
     command = f"python3 dy_laser_self_trigger_standalone_v12.py   --kcu 192.168.0.10   --rb 0   --module 1   --moduleid 667   --etroc-pos 1   --dac-mode baseline-offset --baseline-yaml /home/daq/timing_daq/module_test_sw/results/667/2026-08-12-15-49-10/module_667_etroc_1_baseline_auto.yaml   --l1a-delay 36   --pixel-mode selected  --max-events 20000  --read-interval 0.002  --event-target-source event_cnt   --print-every 10   --monitor-every 10 --dac-offset 20 --output-dir laser_self_trigger/{date}/Ext_doublePulse_125ns_offset20_230V_tune{tune}_r{row}c{col}_{pixel_pos}mm_selected --row {row} --col {col} --move {pixel_pos} --tune {tune}"

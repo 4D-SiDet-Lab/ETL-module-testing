@@ -59,15 +59,16 @@ def records(count):
 
 class PlanningTests(unittest.TestCase):
     def test_safety_at_points_ranges_and_api(self):
-        for value in (60, 61, -1, float("nan"), float("inf")):
+        for value in (100, 101, -1, float("nan"), float("inf")):
             with self.subTest(value=value), self.assertRaises(argparse.ArgumentTypeError):
                 Point(value, 90)
+        self.assertEqual(Point(60, 90).position_mm, 60)  # inside the 100 mm NRT100 travel
         for tune in (-1, 101, 90.01, float("nan")):
             with self.subTest(tune=tune), self.assertRaises(argparse.ArgumentTypeError):
                 Point(49.5, tune)
         self.assertEqual(position_range(49.4, 49.7, .1), [49.4, 49.5, 49.6])
         self.assertEqual(position_range(49.7, 49.4, -.1), [49.7, 49.6, 49.5])
-        for args in ((59.9, 60, .1), (49, 50, -.1), (49, 50, float("nan"))):
+        for args in ((99.9, 100, .1), (49, 50, -.1), (49, 50, float("nan"))):
             with self.assertRaises(Exception):
                 position_range(*args)
 
@@ -93,7 +94,7 @@ class PlanningTests(unittest.TestCase):
 
     def test_unsafe_later_point_never_opens_session(self):
         factory = Mock()
-        bad = Mock(position_mm=60, tune=90)
+        bad = Mock(position_mm=100, tune=90)
         with tempfile.TemporaryDirectory() as temp:
             with self.assertRaises(Exception):
                 run_scan(settings(), [Point(49.5, 90), bad], Path(temp)/"scan",
@@ -492,7 +493,7 @@ class SessionTests(unittest.TestCase):
         session.stop = Mock()
         session._open_stage = Mock()
         with self.assertRaises(Exception):
-            session.prepare(Mock(position_mm=60, tune=90), "/tmp")
+            session.prepare(Mock(position_mm=100, tune=90), "/tmp")
         session.stop.assert_not_called()
         session._open_stage.assert_not_called()
 
@@ -514,6 +515,19 @@ class SessionTests(unittest.TestCase):
             self.assertEqual(tune.call_count, 2)
         session.stage.move_to.assert_not_called()
         session.laser.open.assert_not_called()
+
+    def test_keep_out_corner_blocks_session_move(self):
+        session = HardwareSession(settings())
+        session.kcu = session.rb = Mock()
+        session.stage = Mock()
+        session.stage.get_position.side_effect = lambda channel: {1: 49.5, 2: 60.0}[channel]
+        session.stage.get_status.return_value = ["homed", "enabled"]
+        session.stage.get_velocity_parameters.return_value = Mock(max_velocity=109936640)
+        with patch("laser_daq.session.reference.read_node", return_value=0), \
+             patch.object(session, "_open_laser"):
+            with self.assertRaisesRegex(ValueError, "keep-out corner"):
+                session.prepare(Point(92, 90), "/tmp")
+        session.stage.move_to.assert_not_called()
 
     def test_unhomed_stage_never_moves(self):
         session = HardwareSession(settings())
@@ -567,7 +581,8 @@ class SessionTests(unittest.TestCase):
         session = HardwareSession(settings())
         session.kcu = session.rb = Mock()
         session.stage = Mock()
-        session.stage.get_position.side_effect = [49.5, 49.5001]
+        # Y before, then X and Y for the keep-out check, then Y after the move.
+        session.stage.get_position.side_effect = [49.5, 10.0, 49.5, 49.5001]
         session.stage.get_status.return_value = ["homed", "enabled"]
         session.laser = Mock()
         session.df_factory = Mock()

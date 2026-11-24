@@ -22,7 +22,7 @@ From the repository root, use the hardware environment from `setup.sh`:
 
 Set the two `QC_CLEAR_Y_*` variables to a physically checked interval clear
 of cabling. No real clearance interval is assumed from the fake fixture or
-the controller's 0–60 mm travel envelope. Dry-run validates configuration and
+the 0–100 mm software travel limit. Dry-run validates configuration and
 prints the adaptive plan without opening devices. Remove `--dry-run` to run.
 The output directory must be new. Port names above came from the September
 29 inspection; verify identities if connections change.

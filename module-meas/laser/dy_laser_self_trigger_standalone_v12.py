@@ -1954,7 +1954,7 @@ def parse_args():
     parser.add_argument("--progress-width", default=24, type=int)
     parser.add_argument("--output-dir", default="dy_laser_self_trigger_run")
     parser.add_argument("--verbose", action="store_true")
-    parser.add_argument("--move_y", "--move", type=safe_position_mm, help="Absolute Y target in mm (0 <= position < 60)")
+    parser.add_argument("--move_y", "--move", type=safe_position_mm, help="Absolute Y target in mm (0 <= position < 100)")
     parser.add_argument("--motion-port", default="auto", help="Serial port for the motion stage (default: detect the single USB APT controller)")
     parser.add_argument("--motion-channel", type=int, choices=(1, 2), default=1)
     parser.add_argument("--motion-timeout", type=positive_timeout, default=60.0,

@@ -252,7 +252,7 @@ class LocateTests(unittest.TestCase):
     def test_invalid_requests_fail_before_hardware(self):
         factory = Mock()
         cases = [dict(settings=self.settings().__class__(baseline_yaml=BASELINE, row=0, col=14)),
-                 dict(rows=(16,)), dict(rows=(3, 3)), dict(y_max=60.), dict(z_stop=51.),
+                 dict(rows=(16,)), dict(rows=(3, 3)), dict(y_max=100.), dict(z_stop=51.),
                  dict(probe_seconds=0.), dict(min_counts=0), dict(center_step=0.), dict(center_step=1.)]
         for case in cases:
             settings = case.pop("settings", self.settings())

@@ -63,7 +63,8 @@ class YZTests(unittest.TestCase):
         for surface in fit["surfaces"]:
             self.assertTrue(surface["center_identified"])
             self.assertTrue(surface["widths_identified"])
-            np.testing.assert_allclose(surface["parameters"][4:], [.8, 1., .15, .2], atol=1e-4)
+            # Widths U/V, sigmas U/V, then correlation and rotation (zero for this input).
+            np.testing.assert_allclose(surface["parameters"][4:], [.8, 1., .15, .2, 0., 0.], atol=1e-4)
 
     def test_convolution_single_edge_does_not_claim_a_constrained_center(self):
         pixel = report_with_peaks()["pixels"][0]

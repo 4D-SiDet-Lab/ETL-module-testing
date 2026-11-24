@@ -401,6 +401,17 @@ def main():
 
     parser.add_argument("--cal-lo", type=float, default=180.0)
     parser.add_argument("--cal-hi", type=float, default=200.0)
+    parser.add_argument(
+        "--cal-mode",
+        choices=["mean", "hit"],
+        default="mean",
+        help=(
+            "TOA-code to ns conversion: 'mean' (default) uses the mean CAL code of "
+            "the selected hits of this pixel; 'hit' uses each hit's own CAL code. "
+            "Per-hit CAL jitters by about one code, which adds noise to Delta-TOA and, "
+            "when both pulses share a CAL code, cancels and makes the resolution look too good."
+        ),
+    )
     parser.add_argument("--tot-lo", type=float, default=120.0)
     parser.add_argument("--tot-hi", type=float, default=150.0)
     parser.add_argument(
@@ -651,8 +662,17 @@ def main():
     p1 = pair_idx
     p2 = pair_idx + 1
 
-    toa_ns_p1 = hit_toa[p1] * 3.125 / hit_cal[p1]
-    toa_ns_p2 = hit_toa[p2] * 3.125 / hit_cal[p2]
+    # One CAL value per pixel: the mean CAL code of the selected hits.
+    cal_mean = float(np.mean(hit_cal))
+    cal_std = float(np.std(hit_cal, ddof=1)) if len(hit_cal) > 1 else 0.0
+    if args.cal_mode == "mean":
+        cal_p1 = cal_p2 = cal_mean
+    else:
+        cal_p1, cal_p2 = hit_cal[p1], hit_cal[p2]
+    print(f"\nCAL mode: {args.cal_mode} (mean CAL = {cal_mean:.3f}, std = {cal_std:.3f}, "
+          f"N hits = {len(hit_cal)})")
+    toa_ns_p1 = hit_toa[p1] * 3.125 / cal_p1
+    toa_ns_p2 = hit_toa[p2] * 3.125 / cal_p2
     fine_dt = toa_ns_p2 - toa_ns_p1
     # Compute the residual without adding and then subtracting the large
     # nominal pulse separation. This avoids floating-point cancellation:
@@ -953,6 +973,9 @@ def main():
         "selection": {
             "analysis_cuts_enabled": not args.no_analysis_cuts,
             "cal_range_exclusive": [args.cal_lo, args.cal_hi],
+            "cal_mode": args.cal_mode,
+            "cal_mean": cal_mean,
+            "cal_std": cal_std,
             "tot_range_exclusive": [args.tot_lo, args.tot_hi],
             "max_abs_tot_difference": args.max_delta_tot,
             "toa_range_exclusive": [args.toa_lo, args.toa_hi],

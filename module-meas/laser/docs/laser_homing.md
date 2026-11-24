@@ -25,6 +25,27 @@ on 2026-10-28 by turning both channels off (status `0x80101400` → `0x00101400`
 After re-enabling a channel, re-home it, since its position may have shifted
 while the drive was off.
 
+Travel limits: X and Y are NRT100 stages with 100 mm travel. Every move target
+must satisfy 0 <= Y < 100 mm or 0 <= X < 97.5 mm (beyond 97.5 mm X hits the
+laser); see `TRAVEL_MAX_MM` in `motion_safety.py`. Out-of-range targets are
+refused before the controller is opened.
+
+Two corners are also off limits, even though each axis alone is in range
+(`KEEP_OUT_XY_MM` in `motion_safety.py`):
+
+- 50 <= X <= 90 mm and Y >= 90 mm
+- X >= 90 mm and Y >= 75 mm
+
+Before any X or Y move, `dy_motion_v1.py --move` and the `laser_daq` session
+require both axes homed, read the live X and Y positions, and refuse the move if
+the straight path from there to the target touches either corner (edges
+included). If the stage is already inside a corner, every move is refused.
+Homing is not restricted, because it drives the axis toward 0, away from both
+corners. The BSC203's own software limits are set to `ignore` (seen with
+`dy_motion_v1.py --inspect`), so beyond these checks only the hardware end
+switches stop over-travel. `--inspect` reads both axes; add `--verbose` for raw
+step counts, status bits and velocity units.
+
 Each channel is locked independently: a move on either axis is refused unless
 that channel reports `enabled`, `homed` and a 5 mm/s max velocity. `laser_daq` scans move only Y, but they refuse Y
 motion and trigger start unless both X and Y are homed, stationary, and at 5 mm/s
@@ -51,6 +72,6 @@ Older, undated, explicitly deprecated, or future-dated locations are rejected
 before scan execution. Existing files are retained for historical analysis.
 Repeat the position measurement after homing to obtain valid locations.
 For a measured position that has not yet been saved, the legacy `tune_scan.py`
-accepts `--position Y_MM`; it validates the 0 <= Y < 60 mm motion range.
+accepts `--position Y_MM`; it validates the 0 <= Y < 100 mm motion range.
 The historical fit exporter preserves a scan's `measured_at` when supplied;
 its existing undated September scans export as deprecated.

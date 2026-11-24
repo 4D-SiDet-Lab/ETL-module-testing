@@ -2,6 +2,7 @@ import os
 import sys
 import numpy as np
 import glob
+from motion_safety import TRAVEL_MAX_MM
 
 n_scan_pixels = 11
 start = 48.55-(0 * 1.3) # n_scan_pixels*1.3 # 48.2-12*1.4
@@ -13,8 +14,8 @@ ranges = np.arange(start, end, step)
 print(ranges)
 
 for pos_y in ranges:
-    if pos_y >= 60.0:
-        print(f"Position {pos_y} is too large!! You might break something!")
+    if not 0 <= pos_y < TRAVEL_MAX_MM[1]:
+        print(f"Position {pos_y} is outside 0 <= Y < {TRAVEL_MAX_MM[1]:g} mm!! You might break something!")
         break
 #for filename in glob.glob("./laser_self_trigger/Sep08/Ext_doublePulse_125ns_offset20_230V_tune91_r*"):
     row = 4 # int(5 + abs(start-pos_y) // 1.4) # 4 - ((pos_y-start) // 1.4 - 1)
