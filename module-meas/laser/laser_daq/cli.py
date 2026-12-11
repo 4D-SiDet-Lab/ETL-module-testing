@@ -105,11 +105,26 @@ def parser_for(kind):
         parser.add_argument("--tune", type=percent, required=True)
     elif kind == "mip":
         parser.set_defaults(row=0, col=15)
-        parser.add_argument("--tilt-json", required=True,
-                            help="yz_diagnostics.json of a `laser_daq yz --rows-json` scan: per-pixel apex Y "
-                                 "and the apex Z-vs-Y tilt line")
+        spots = parser.add_mutually_exclusive_group(required=True)
+        spots.add_argument("--tilt-json",
+                           help="yz_diagnostics.json of a `laser_daq yz --rows-json` scan: per-pixel apex Y "
+                                "and the apex Z-vs-Y tilt line")
+        spots.add_argument("--rows-json",
+                           help="rows.json of a `laser_daq rows` Y scan: per-row fitted Y center, one Z "
+                                "for every row (no tilt)")
+        spots.add_argument("--r0-y", type=safe_position_mm,
+                           help="r0c15 Y center; row r goes to r0_y + direction * r * pitch, every row at "
+                                "--z (no scan file, nominal pitch)")
+        parser.add_argument("--pitch", type=float, default=1.3,
+                            help="With --r0-y, Y step per row (mm); default 1.3")
+        parser.add_argument("--direction", type=int, choices=(1, -1), default=1,
+                            help="With --r0-y, Y direction of increasing row (+1: rows toward larger Y)")
         parser.add_argument("--z-source", choices=("line", "apex"), default="line",
-                            help="Z of each spot: on the fitted tilt line (default) or the pixel's own apex")
+                            help="With --tilt-json, Z of each spot: on the fitted tilt line (default) or "
+                                 "the pixel's own apex")
+        parser.add_argument("--z", type=float,
+                            help="Z for every row: required with --r0-y; with --rows-json, replaces the "
+                                 "rows scan's Z")
         parser.add_argument("--rows", type=int, nargs="+", default=list(range(16)), help="Rows, in scan order")
         parser.add_argument("--cols", type=int, nargs="+", default=[15, 14, 13],
                             help="Columns read from each column-15 spot, in order (thresholds only; X never moves)")
@@ -227,8 +242,23 @@ def plan(args, kind):
                       float(args.tune), args.direction)
         points = []  # windows follow each row's fitted center
     elif kind == "mip":
-        from .mip import tilt_positions, validate_mip
-        args.positions, args.tilt = tilt_positions(args.tilt_json, args.rows, args.z_source)
+        from .mip import pitch_positions, rows_positions, tilt_positions, validate_mip
+        if args.r0_y is None and (args.pitch != 1.3 or args.direction != 1):
+            raise ValueError("--pitch and --direction apply only to --r0-y")
+        if args.tilt_json is None and args.z_source != "line":
+            raise ValueError("--z-source applies only to --tilt-json")
+        if args.r0_y is not None:
+            args.positions, args.spot_source = pitch_positions(args.r0_y, args.z, args.rows,
+                                                               args.pitch, args.direction)
+            args.tilt = None
+        elif args.rows_json:
+            args.positions, args.spot_source = rows_positions(args.rows_json, args.rows, args.z)
+            args.tilt = None
+        else:
+            if args.z is not None:
+                raise ValueError("--z applies only to --rows-json and --r0-y")
+            args.positions, args.tilt = tilt_positions(args.tilt_json, args.rows, args.z_source)
+            args.spot_source = args.tilt
         validate_mip(settings, args.positions, args.rows, args.cols, args.y_min, args.y_max,
                      float(args.tune_guess), target=args.target_tot, tolerance=args.tot_tolerance,
                      coarse=float(args.coarse_step), fine=float(args.fine_step),
@@ -297,7 +327,7 @@ def main(kind="acquisition", argv=None):
                               "next_window": "previous fitted center + direction * 1.3 mm"}
         if kind == "mip":
             report["analysis"] = "resolution per final acquisition" if not args.no_analysis else False
-            report["mip"] = {"tilt": args.tilt, "rows": args.rows, "cols": args.cols,
+            report["mip"] = {"tilt": args.tilt, "spot_source": args.spot_source, "rows": args.rows, "cols": args.cols,
                              "spots": {f"r{r}c15": args.positions[r] for r in args.rows},
                              "target_tot": args.target_tot, "tot_tolerance": args.tot_tolerance,
                              "tune_guess": float(args.tune_guess), "coarse_step": float(args.coarse_step),
@@ -337,7 +367,8 @@ def main(kind="acquisition", argv=None):
         return 0
     if kind == "mip":
         from .mip import run_mip
-        run_mip(settings, args.output_dir, positions=args.positions, tilt=args.tilt, rows=args.rows,
+        run_mip(settings, args.output_dir, positions=args.positions, tilt=args.tilt,
+                spot_source=args.spot_source, rows=args.rows,
                 cols=args.cols, tune_guess=float(args.tune_guess), y_min=args.y_min, y_max=args.y_max,
                 target=args.target_tot, tolerance=args.tot_tolerance, coarse=float(args.coarse_step),
                 fine=float(args.fine_step), search_seconds=args.search_duration,

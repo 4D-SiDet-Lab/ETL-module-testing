@@ -12,12 +12,26 @@ intensity giving **mean TOT 100** (the MIP-equivalent level used for r0c15 in
   --output-dir laser_self_trigger/mip_c15_c14_c13_review --dry-run
 ```
 
-## Positions: along the measured tilt, X never moves
+## Positions: from a Y scan or along the measured tilt, X never moves
 
-For each row r0–r15 the laser goes to the column-15 pixel's local-apex Y from
-`--tilt-json`, with Z on the fitted apex Z-vs-Y line (dZ/dY = −0.0086, Z from
-9.905 mm at r0c15 to 9.738 mm at r15c15; `--z-source apex` uses each pixel's own
-apex Z instead). Only Y (channel 1) and the lab jack move, once per row. X is
+Give exactly one spot source:
+
+- `--rows-json …/rows.json` (a `laser_daq rows` Y scan): each row's fitted
+  mean-TOT Y center, with every row at that scan's single Z (`--z` overrides
+  it). No tilt is applied. Every requested row needs a fit.
+- `--tilt-json …/yz_diagnostics.json` (a `laser_daq yz` scan): for each row
+  r0–r15 the laser goes to the column-15 pixel's local-apex Y, with Z on the
+  fitted apex Z-vs-Y line (dZ/dY = −0.0086, Z from 9.905 mm at r0c15 to
+  9.738 mm at r15c15; `--z-source apex` uses each pixel's own apex Z instead).
+
+- `--r0-y <Y> --z <Z>` (no scan file): row r goes to `Y + direction × r × pitch`
+  (default pitch 1.3 mm, `--direction 1`), every row at Z. The step counts from
+  row 0, so `--rows 4 5` still lands on r4 and r5. The nominal pitch is assumed,
+  not measured: module 667's fitted pitch was 1.296 mm, so the error builds up to
+  about 0.06 mm by r15.
+
+`mip_resolution.json` records the source in `spot_source` (`kind` `rows`, `yz`
+or `pitch`); `tilt` stays set only for `--tilt-json`. Only Y (channel 1) and the lab jack move, once per row. X is
 read at the start and end (`x_readback_mm`, `x_unchanged`) and never commanded.
 
 At that spot, rows `r{row}c15`, `r{row}c14` and `r{row}c13` are measured in turn

@@ -10,11 +10,12 @@ from unittest.mock import Mock
 
 from laser_daq.cli import main
 from laser_daq.config import Settings
-from laser_daq.mip import find_mip_tune, run_mip, tilt_positions
+from laser_daq.mip import find_mip_tune, pitch_positions, rows_positions, run_mip, tilt_positions
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = str(ROOT / "results/667/2026-09-14-15-25-57/module_667_etroc_1_baseline_auto.yaml")
 TILT = ROOT / "tests/fixtures/yz_c15_tilt.json"  # apex line and peak fits of the 2026-10-28 yz scan
+ROWS = ROOT / "tests/fixtures/rows_c15_fit.json"  # fitted Y centers of the 2026-10-28 rows scan (Z 9.925)
 
 
 def true_mip(row, col):
@@ -152,6 +153,92 @@ class MipTests(unittest.TestCase):
         self.assertAlmostEqual((spots["r15c15"]["z_mm"] - spots["r0c15"]["z_mm"])
                                / (spots["r15c15"]["y_mm"] - spots["r0c15"]["y_mm"]), slope, places=5)
 
+
+    def test_rows_json_spots_use_fitted_y_and_one_z(self):
+        positions, source = rows_positions(ROWS, [0, 7, 15])
+        self.assertEqual(source["kind"], "rows")
+        self.assertAlmostEqual(positions[0]["y_mm"], 38.404341)
+        self.assertAlmostEqual(positions[15]["y_mm"], 57.863783)
+        self.assertEqual({p["z_mm"] for p in positions.values()}, {9.925012})
+        positions, source = rows_positions(ROWS, [0, 1], z=9.5)
+        self.assertEqual({p["z_mm"] for p in positions.values()}, {9.5})
+        self.assertTrue(source["z_overridden"])
+        self.assertEqual(source["rows_scan_z_mm"], 9.925012)
+
+    def test_rows_json_rejects_rows_without_a_fit(self):
+        report = json.loads(ROWS.read_text())
+        del report["pixels"][3]["fit"]
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "rows.json"
+            path.write_text(json.dumps(report))
+            with self.assertRaisesRegex(ValueError, r"rows \[3\]"):
+                rows_positions(path, [2, 3, 4])
+            self.assertEqual(sorted(rows_positions(path, [2, 4])[0]), [2, 4])
+
+    def test_scan_with_rows_json_visits_the_y_scan_spots(self):
+        positions, source = rows_positions(ROWS, [0, 1])
+        session = FakeSession()
+        with tempfile.TemporaryDirectory() as temp:
+            report = run_mip(Settings(baseline_yaml=BASELINE, row=0, col=15), Path(temp) / "mip",
+                             positions=positions, spot_source=source, rows=[0, 1], cols=[15],
+                             y_min=0, y_max=59.8, session_factory=lambda _: session, scan_runner=fake_scan,
+                             stats_reader=fake_stats, analysis=False, plotter=lambda d: None)
+        self.assertTrue(report["complete"])
+        self.assertIsNone(report["tilt"])
+        self.assertEqual(report["spot_source"]["kind"], "rows")
+        self.assertEqual(set(session.points), {(positions[r]["y_mm"], 9.925012) for r in (0, 1)})
+
+    def test_cli_dry_run_rows_json_has_no_tilt(self):
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as temp, contextlib.redirect_stdout(out):
+            self.assertEqual(main("mip", ["--baseline-yaml", BASELINE, "--rows-json", str(ROWS),
+                                          "--z", "9.8", "--y-min", "0", "--y-max", "59.8",
+                                          "--output-dir", f"{temp}/mip", "--dry-run"]), 0)
+        report = json.loads(out.getvalue())["mip"]
+        self.assertIsNone(report["tilt"])
+        self.assertEqual(report["spot_source"]["kind"], "rows")
+        self.assertEqual({s["z_mm"] for s in report["spots"].values()}, {9.8})
+        self.assertAlmostEqual(report["spots"]["r1c15"]["y_mm"], 39.727743)
+
+    def test_cli_requires_exactly_one_spot_source_and_matching_z_options(self):
+        common = ["--baseline-yaml", BASELINE, "--y-min", "0", "--y-max", "59.8", "--dry-run"]
+        for extra in ([], ["--rows-json", str(ROWS), "--tilt-json", str(TILT)],
+                      ["--tilt-json", str(TILT), "--z", "9.8"],
+                      ["--rows-json", str(ROWS), "--z-source", "apex"]):
+            with tempfile.TemporaryDirectory() as temp, contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    main("mip", common + extra + ["--output-dir", f"{temp}/mip"])
+
+    def test_pitch_spots_step_from_r0(self):
+        positions, source = pitch_positions(38.4, 9.9, [0, 1, 15])
+        self.assertEqual(source["kind"], "pitch")
+        self.assertEqual({r: p["y_mm"] for r, p in positions.items()}, {0: 38.4, 1: 39.7, 15: 57.9})
+        self.assertEqual({p["z_mm"] for p in positions.values()}, {9.9})
+        # Steps count from row 0, not from the first row scanned; direction -1 walks to smaller Y.
+        positions, _ = pitch_positions(40., 9.9, [4, 5], pitch=1.25, direction=-1)
+        self.assertEqual({r: p["y_mm"] for r, p in positions.items()}, {4: 35., 5: 33.75})
+        for kwargs in ({"z": None}, {"z": 9.9, "pitch": 0}, {"z": 9.9, "direction": 2}):
+            with self.assertRaises(ValueError):
+                pitch_positions(38.4, rows=[0], **kwargs)
+
+    def test_cli_dry_run_r0_y_steps_and_checks_limits(self):
+        common = ["--baseline-yaml", BASELINE, "--y-min", "0", "--y-max", "59.8", "--dry-run"]
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as temp, contextlib.redirect_stdout(out):
+            self.assertEqual(main("mip", common + ["--r0-y", "38.4", "--z", "9.9",
+                                                   "--output-dir", f"{temp}/mip"]), 0)
+        report = json.loads(out.getvalue())["mip"]
+        self.assertIsNone(report["tilt"])
+        self.assertEqual(report["spot_source"]["kind"], "pitch")
+        self.assertAlmostEqual(report["spots"]["r15c15"]["y_mm"], 57.9)
+        # r15 would land at 59.9 mm, past --y-max 59.8; missing --z and stray options also fail.
+        for extra in (["--r0-y", "40.4", "--z", "9.9"], ["--r0-y", "38.4"],
+                      ["--r0-y", "38.4", "--z", "9.9", "--z-source", "apex"],
+                      ["--rows-json", str(ROWS), "--pitch", "1.25"],
+                      ["--r0-y", "38.4", "--z", "9.9", "--rows-json", str(ROWS)]):
+            with tempfile.TemporaryDirectory() as temp, contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit, msg=extra):
+                    main("mip", common + extra + ["--output-dir", f"{temp}/mip"])
 
 if __name__ == "__main__":
     unittest.main()

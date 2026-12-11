@@ -3,7 +3,7 @@
   "devices": {
     "49123844": {
       "model": "MLJ150",
-      "homed_at": "2026-10-28T15:13:41.056211+00:00",
+      "homed_at": "2026-12-11T16:59:39.026472+00:00",
       "source": "labjack_controller.LabJack.home"
     }
   }

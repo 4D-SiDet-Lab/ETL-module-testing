@@ -1,8 +1,10 @@
-"""MIP-matched (mean TOT 100) timing resolution along the measured Y–Z tilt.
+"""MIP-matched (mean TOT 100) timing resolution at each column-15 pixel's spot.
 
-The laser sits at each column-15 pixel's apex Y with Z on the fitted tilt line.
-Columns 14 and 13 of the same row are measured from that same spot: only the
-selected pixel's threshold/trigger path changes. X is never commanded.
+The spot comes from a `yz` scan (apex Y, Z on the fitted tilt line), a `rows`
+Y scan (fitted Y center, the scan's single Z), or fixed 1.3 mm steps from a
+given r0c15 Y at one Z. Columns 14 and 13
+of the same row are measured from that same spot: only the selected pixel's
+threshold/trigger path changes. X is never commanded.
 """
 
 from contextlib import nullcontext
@@ -19,6 +21,7 @@ from laser_homing import AXIS_CHANNELS
 from motion_safety import safe_position_mm
 from .analysis import AnalysisPool, analyze
 from .config import Point
+from .locate import PIXEL_PITCH_MM
 from .output import write_json
 from .scan import run_scan
 from .session import SELECTABLE_COLUMNS, HardwareSession
@@ -50,10 +53,50 @@ def tilt_positions(path, rows, z_source="line"):
         z_line = line["slope"] * (y - line["mean_x"]) + line["intercept_at_mean_x"]
         positions[row] = {"y_mm": round(y, 6), "z_mm": round(z_line if z_source == "line" else fits[row]["z_mm"], 6),
                           "apex_z_mm": fits[row]["z_mm"], "line_z_mm": z_line}
-    tilt = {"source": str(Path(path).resolve()), "z_source": z_source, "slope_dz_dy": line["slope"],
+    tilt = {"kind": "yz", "source": str(Path(path).resolve()), "z_source": z_source, "slope_dz_dy": line["slope"],
             "slope_standard_error": line.get("slope_standard_error"), "angle_deg": line.get("angle_deg"),
             "mean_y_mm": line["mean_x"], "z_at_mean_y_mm": line["intercept_at_mean_x"]}
     return positions, tilt
+
+
+def rows_positions(path, rows, z=None):
+    """Per-row laser spot from a `rows` Y scan: fitted Y center, one Z for every row.
+
+    Z is the rows scan's own Z unless `z` overrides it. No tilt is applied.
+    """
+    report = json.loads(Path(path).read_text())
+    fits = {p["row"]: p["fit"] for p in report.get("pixels", []) if p.get("fit")}
+    missing = [row for row in rows if row not in fits]
+    if missing:
+        raise ValueError(f"No fitted Y center for rows {missing} in {path}; "
+                         f"fitted rows: {sorted(fits)} (limit with --rows)")
+    if report.get("col", 15) != 15:
+        raise ValueError(f"{path} is not a column-15 rows scan")
+    z_mm = report["z_mm"] if z is None else z
+    positions = {row: {"y_mm": round(fits[row]["center_y_mm"], 6), "z_mm": round(z_mm, 6),
+                       "fit_r_squared": fits[row].get("r_squared")} for row in rows}
+    source = {"kind": "rows", "source": str(Path(path).resolve()), "z_mm": z_mm,
+              "rows_scan_z_mm": report["z_mm"], "z_overridden": z is not None,
+              "pitch_fit": report.get("pitch_fit")}
+    return positions, source
+
+
+def pitch_positions(r0_y, z, rows, pitch=PIXEL_PITCH_MM, direction=1):
+    """Per-row laser spot by fixed steps from r0c15: Y = r0_y + direction * row * pitch, one Z.
+
+    The step counts from row 0, not from the first row scanned, so `--rows 4 5`
+    still lands on r4/r5. Nothing is measured; it assumes the nominal pitch.
+    """
+    if direction not in (1, -1):
+        raise ValueError("direction must be +1 or -1")
+    if not (math.isfinite(pitch) and pitch > 0):
+        raise ValueError("pitch must be positive")
+    if z is None:
+        raise ValueError("--r0-y needs --z (the Z for every row)")
+    positions = {row: {"y_mm": round(r0_y + direction * row * pitch, 6), "z_mm": round(z, 6)}
+                 for row in rows}
+    source = {"kind": "pitch", "r0_y_mm": r0_y, "z_mm": z, "pitch_mm": pitch, "direction": direction}
+    return positions, source
 
 
 def validate_mip(settings, positions, rows, cols, y_min, y_max, tune_guess, *, target, tolerance,
@@ -232,7 +275,7 @@ def read_resolution(directory):
             "pair_tot2_mean": tot.get("pulse2", {}).get("mean"), "summary": str(summaries[0])}
 
 
-def run_mip(settings, directory, *, positions, tilt=None, rows=tuple(range(16)), cols=(15, 14, 13),
+def run_mip(settings, directory, *, positions, tilt=None, spot_source=None, rows=tuple(range(16)), cols=(15, 14, 13),
             tune_guess=96.4, y_min, y_max, target=TARGET_TOT, tolerance=TOT_TOLERANCE, coarse=2.,
             fine=.2, floor_after=3, search_seconds=2., low_rate_seconds=60., probe_seconds=.2,
             max_confirm=3, analysis=True, session_factory=HardwareSession, scan_runner=run_scan,
@@ -254,7 +297,7 @@ def run_mip(settings, directory, *, positions, tilt=None, rows=tuple(range(16)),
     directory = Path(directory).resolve()
     directory.mkdir(parents=True, exist_ok=False)
     report = {"schema_version": 1, "complete": False, "settings": asdict(settings), "rows": list(rows),
-              "cols": list(cols), "tilt": tilt, "positions": {f"r{r}c15": positions[r] for r in rows},
+              "cols": list(cols), "tilt": tilt, "spot_source": spot_source or tilt, "positions": {f"r{r}c15": positions[r] for r in rows},
               "target_tot": target, "tot_tolerance": tolerance, "metric": METRIC, "resolution": RESOLUTION,
               "search": {"tune_guess": tune_guess, "coarse_step": coarse, "fine_step": fine,
                          "floor_after": floor_after, "search_seconds": search_seconds,

@@ -27,10 +27,12 @@ which also has past results.
 | 4 | Step 1.3 mm across rows, switch columns 15/14/13, get the resolution heatmap | `laser_daq mip` | `resolution_map.png`, `mip_resolution.csv` |
 | 5 | Y-Z scan: per-pixel Y and Z positions and the tilt | `laser_daq rows`, then `laser_daq yz` | `rows.json`, `yz_diagnostics.json` |
 
-> Step 4 currently depends on step 5. `mip` takes each row's spot from a Y-Z
-> scan (`--tilt-json …/yz_diagnostics.json`) and has no mode that steps a fixed
-> 1.3 mm from the step-3 midpoint. On a new module, run the step-5 scans first,
-> then step 4.
+> Step 4 needs each row's Y position. The fastest is `mip --r0-y <step-3
+> midpoint> --z <Z>`: fixed 1.3 mm steps from r0c15, nothing measured. Better
+> centered is the step-5a `rows` scan of all 16 rows (`mip --rows-json
+> …/rows.json`): every row uses its fitted Y center and that scan's single Z.
+> The full Y-Z scan (5b, `--tilt-json`) is needed only to follow a Z tilt
+> across the module.
 
 Run everything from the repository root after `source setup.sh`.
 
@@ -146,13 +148,25 @@ for the TUNE that gives mean TOT 100 ± 2.5 (the MIP-equivalent level), takes a
 
 ```bash
 .venv/bin/python -m laser_daq mip <common options> \
-  --tilt-json laser_self_trigger/<moduleid>_yz_c15_<date>/yz_diagnostics.json \
+  --rows-json laser_self_trigger/<moduleid>_rows_c15_<date>/rows.json \
   --tune-guess 96.4 --y-min 0 --y-max 59.8 \
   --output-dir laser_self_trigger/<moduleid>_mip_c15_c14_c13_<date>
 ```
 
-- `--tilt-json` comes from step 5. Each spot is the row's fitted Y, with Z on
-  the fitted tilt line; `--z-source apex` uses each pixel's own best Z instead.
+- Give the spots with exactly one of:
+  - `--rows-json laser_self_trigger/<moduleid>_rows_c15_<date>/rows.json` (step
+    5a): each row's fitted Y center, all rows at the rows scan's Z. `--z <mm>`
+    uses another Z for every row. Every row in `--rows` must have a fit;
+    otherwise list only the fitted rows.
+  - `--tilt-json …/yz_diagnostics.json` (step 5b): each row's fitted Y, with Z
+    on the fitted tilt line; `--z-source apex` uses each pixel's own best Z instead.
+  - `--r0-y <Y> --z <Z>` (no scan file): the step-3 r0c15 midpoint, then fixed
+    1.3 mm steps, so row r sits at `Y + r × 1.3`, every row at Z. `--pitch`
+    changes the step and `--direction -1` steps toward smaller Y. Nothing checks
+    that the spots are centered on the pixels; `--dry-run` lists them. A row
+    whose spot falls outside `--y-min/--y-max` stops the run before any hardware
+    is touched; limit `--rows` if needed.
+- `mip_resolution.json` records where the spots came from in `spot_source`.
 - `--tune-guess` sets where the TUNE search starts (96.4 suited module 667's
   column 15). Later pixels start from the previous result. `--rows` and `--cols`
   limit the set (default all 16 rows, columns 15 14 13).

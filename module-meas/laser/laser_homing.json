@@ -2,11 +2,11 @@
   "schema_version": 1,
   "channels": {
     "1": {
-      "homed_at": "2026-10-28T15:50:49.648091+00:00",
+      "homed_at": "2026-12-11T17:13:03.506308+00:00",
       "source": "dy_motion_v1.py --home"
     },
     "2": {
-      "homed_at": "2026-10-28T15:50:53.605270+00:00",
+      "homed_at": "2026-12-11T17:10:57.449251+00:00",
       "source": "dy_motion_v1.py --home"
     }
   }
