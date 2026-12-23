@@ -16,7 +16,7 @@ from laser_daq.session import HardwareSession
 import dy_laser_self_trigger_standalone_v12 as reference
 
 BASELINE = str(Path(__file__).resolve().parents[1] /
-    "results/667/2026-09-14-15-25-57/module_667_etroc_1_baseline_auto.yaml")
+    "tests/fixtures/baseline_667.yaml")
 FIXTURE = Path(__file__).parent / "fixtures" / "laser_qc_fake.json"
 
 

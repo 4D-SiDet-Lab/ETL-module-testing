@@ -1,17 +1,17 @@
 # Lab jack Z and four-pixel Y–Z scans
 
-Home the lab jack explicitly with `.venv/bin/python labjack_controller.py --home`.
+Home the lab jack explicitly with `python labjack_controller.py --home`.
 Homing history is saved in `labjack_homing.json`, but motion and acquisition use
 the live controller status. `--inspect` remains available before homing.
 The MLJ150/M completed homing on October 1, 2026; a subsequent live inspection
 confirmed homed, stationary, enabled, fault-free, and Z = 0.000 mm.
 Z is nominal travel from the fully compressed home position.
 
-From the repository root, with the hardware environment from `setup.sh`:
+From the `laser/` folder, with the hardware environment from `setup.sh`:
 
 ```bash
-.venv/bin/python -m laser_daq yz \
-  --baseline-yaml results/667/2026-09-14-15-25-57/module_667_etroc_1_baseline_auto.yaml \
+python -m laser_daq yz \
+  --baseline-yaml ../../module_test_sw/results/667/2026-09-14-15-25-57/module_667_etroc_1_baseline_auto.yaml \
   --center-r3 46.867 --row-spacing 1.3 --half-width 1 \
   --z-start 0 --z-stop 2 --step 0.1 --tune 90 --duration 1 \
   --decode-mode merge-low-high \
@@ -138,7 +138,7 @@ the decoding guard. Event-target runs still require selected-pixel hits.
 Regenerate plots without hardware:
 
 ```bash
-.venv/bin/python -c 'from laser_daq.yz import plot_maps; plot_maps("laser_self_trigger/yz_scan_review")'
+python -c 'from laser_daq.yz import plot_maps; plot_maps("laser_self_trigger/yz_scan_review")'
 ```
 
 ## Completed four-pixel run
@@ -201,8 +201,8 @@ combined max map still bins all pixels together. `--z-center C` (with
 `--z-half-width`, default 1 mm) sets Z = C ± 1 mm. Each pixel is a 21×21 snake.
 
 ```bash
-.venv/bin/python -m laser_daq yz \
-  --baseline-yaml results/667/2026-09-14-15-25-57/module_667_etroc_1_baseline_auto.yaml \
+python -m laser_daq yz \
+  --baseline-yaml ../../module_test_sw/results/667/2026-09-14-15-25-57/module_667_etroc_1_baseline_auto.yaml \
   --rows-json laser_self_trigger/rows_c15_tune96p4_20261028_v2/rows.json \
   --z-center 9.925012 --tune 96.4 --duration 1 --decode-mode merge-low-high \
   --output-dir laser_self_trigger/yz_c15_all_tune96p4_20261028

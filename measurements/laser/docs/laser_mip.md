@@ -5,8 +5,8 @@ intensity giving **mean TOT 100** (the MIP-equivalent level used for r0c15 in
 `docs/laser_locate.md`). Emission must already be on; software never switches it.
 
 ```bash
-.venv/bin/python -m laser_daq mip \
-  --baseline-yaml results/667/2026-09-14-15-25-57/module_667_etroc_1_baseline_auto.yaml \
+python -m laser_daq mip \
+  --baseline-yaml ../../module_test_sw/results/667/2026-09-14-15-25-57/module_667_etroc_1_baseline_auto.yaml \
   --tilt-json laser_self_trigger/yz_c15_all_tune96p4_20261028/yz_diagnostics.json \
   --y-min 0 --y-max 59.8 --decode-mode merge-low-high \
   --output-dir laser_self_trigger/mip_c15_c14_c13_review --dry-run
@@ -96,14 +96,14 @@ pixel instead of stopping the scan.
 Regenerate plots without hardware:
 
 ```bash
-.venv/bin/python -c 'from laser_daq.mip import plot_mip; plot_mip("laser_self_trigger/<run>")'
+python -c 'from laser_daq.mip import plot_mip; plot_mip("laser_self_trigger/<run>")'
 ```
 
 Expected time: about 1–1.5 min per column-15/14 pixel and about 1 min per
 unreachable column-13 pixel, so roughly 1–1.5 h for all 48, plus timed 60 s
 confirmations for any slow pixels.
 
-Offline tests: `.venv/bin/python -m unittest tests.test_laser_mip -v`.
+Offline tests: `python -m unittest tests.test_laser_mip -v`.
 
 ## Result: module 667, columns 15/14/13 (2026-10-30)
 

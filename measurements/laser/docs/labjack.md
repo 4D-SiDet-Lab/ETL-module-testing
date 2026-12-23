@@ -3,14 +3,14 @@
 `labjack_controller.py` connects directly to a Thorlabs APT motorized lab jack,
 independently of the PILAS laser, stepper stage, and DAQ. It supports MLJ050 and
 MLJ150 controllers (including MLJ150/M), with model verification before control. Importing the module
-opens no hardware. Install `pyserial` or use the existing `.venv`.
+opens no hardware. Install `pyserial` or use the environment in `README.md`.
 
 ```bash
-.venv/bin/python labjack_controller.py --list-ports
-.venv/bin/python labjack_controller.py --inspect
-.venv/bin/python labjack_controller.py --home
-.venv/bin/python labjack_controller.py --move 10
-.venv/bin/python labjack_controller.py --stop
+python labjack_controller.py --list-ports
+python labjack_controller.py --inspect
+python labjack_controller.py --home
+python labjack_controller.py --move 10
+python labjack_controller.py --stop
 ```
 
 Each invocation performs one action and closes the serial port. `--inspect`
@@ -32,7 +32,7 @@ are accepted directly:
 
 ```bash
 export LABJACK_PORT=/dev/serial/by-id/usb-Thorlabs_APT_Labjack_49123844-if00-port0
-.venv/bin/python labjack_controller.py --inspect
+python labjack_controller.py --inspect
 ```
 
 `--timeout 120` sets the home/move/stop completion wait. Each serial read/write is
@@ -183,5 +183,5 @@ conversion is assumed. Diagnostic replies never authorize motion.
 Offline tests:
 
 ```bash
-.venv/bin/python -m unittest discover -s tests -p 'test_labjack_controller.py' -v
+python -m unittest discover -s tests -p 'test_labjack_controller.py' -v
 ```

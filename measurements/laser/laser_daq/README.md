@@ -34,11 +34,11 @@ which also has past results.
 > The full Y-Z scan (5b, `--tilt-json`) is needed only to follow a Z tilt
 > across the module.
 
-Run everything from the repository root after `source setup.sh`.
+Run everything from the `laser/` folder after `source setup.sh`.
 
 ### Options every command needs
 
-- `--baseline-yaml results/<moduleid>/<timestamp>/module_<moduleid>_etroc_<n>_baseline_auto.yaml`:
+- `--baseline-yaml ../../module_test_sw/results/<moduleid>/<timestamp>/module_<moduleid>_etroc_<n>_baseline_auto.yaml`:
   the baseline you just took. Thresholds are set to baseline + `--dac-offset`
   (default 20).
 - `--moduleid <moduleid>`: the default is 667, so always set it for a new
@@ -62,9 +62,9 @@ above to every command.
 ### Step 1: Check and home the axes
 
 ```bash
-.venv/bin/python pilas_controller.py --inspect      # TUNE, mode; emission must be on to take data
-.venv/bin/python dy_motion_v1.py --inspect          # X and Y: homed, enabled, position
-.venv/bin/python labjack_controller.py --inspect    # Z: homed, fault-free, position
+python pilas_controller.py --inspect      # TUNE, mode; emission must be on to take data
+python dy_motion_v1.py --inspect          # X and Y: homed, enabled, position
+python labjack_controller.py --inspect    # Z: homed, fault-free, position
 ```
 
 - Each stage channel's front-panel button on the APT controller must be lit
@@ -72,9 +72,9 @@ above to every command.
 - Home an axis only when `--inspect` says it is not homed, or after a power loss
   or re-enabling a channel. Scans never home anything themselves:
   ```bash
-  .venv/bin/python dy_motion_v1.py --home --axis y
-  .venv/bin/python dy_motion_v1.py --home --axis x
-  .venv/bin/python labjack_controller.py --home
+  python dy_motion_v1.py --home --axis y
+  python dy_motion_v1.py --home --axis x
+  python labjack_controller.py --home
   ```
   Homing also restores the 5 mm/s stage velocity the scans require. Details are
   in [docs/laser_homing.md](../docs/laser_homing.md) and [docs/labjack.md](../docs/labjack.md).
@@ -89,7 +89,7 @@ counts triggers on the column-15 rows. When it finds a lit pixel it stops,
 centers on it with a Y sweep and then a Z sweep, and leaves the stage there.
 
 ```bash
-.venv/bin/python -m laser_daq locate <common options> \
+python -m laser_daq locate <common options> \
   --y-min 0 --y-max 59.8 --z-start 0 --z-stop 12 --prefilter --tune 90 \
   --output-dir laser_self_trigger/<moduleid>_locate_<date>
 ```
@@ -112,7 +112,7 @@ fits a parabola to mean TOT within 0.5 mm of the maximum. The fit must have
 R² ≥ 0.9 and its peak inside the window.
 
 ```bash
-.venv/bin/python -m laser_daq rows <common options> \
+python -m laser_daq rows <common options> \
   --rows 0 --first-center <center_y_mm> --z <center_z_mm> --tune 90 \
   --y-min 0 --y-max 59.8 \
   --output-dir laser_self_trigger/<moduleid>_midpoint_r0c15_<date>
@@ -124,14 +124,14 @@ R² ≥ 0.9 and its peak inside the window.
 - For the Z midpoint, step 2's half-max Z center is usually enough. For a
   mean-TOT Z profile, run a Z scan at the fitted Y:
   ```bash
-  .venv/bin/python -m laser_daq z <common options> --row 0 --col 15 \
+  python -m laser_daq z <common options> --row 0 --col 15 \
     --position <center_y_mm> --start <Z-1> --stop <Z+1> --step 0.1 --tune 90 \
     --output-dir laser_self_trigger/<moduleid>_z_r0c15_<date>
   ```
   This prints mean TOT per point for any `acquire`, `position`, `z` or `tune`
   run on column 15 (change `<run>` and the row number `0`):
   ```bash
-  .venv/bin/python -c '
+  python -c '
   import glob, json
   from laser_daq.qc import point_stats
   for d in sorted(glob.glob("laser_self_trigger/<run>/point_*")):
@@ -147,7 +147,7 @@ for the TUNE that gives mean TOT 100 ± 2.5 (the MIP-equivalent level), takes a
 20,000-event acquisition, and runs the timing analysis.
 
 ```bash
-.venv/bin/python -m laser_daq mip <common options> \
+python -m laser_daq mip <common options> \
   --rows-json laser_self_trigger/<moduleid>_rows_c15_<date>/rows.json \
   --tune-guess 96.4 --y-min 0 --y-max 59.8 \
   --output-dir laser_self_trigger/<moduleid>_mip_c15_c14_c13_<date>
@@ -184,7 +184,7 @@ This is the step-3 scan for all 16 rows. Each window starts 1.3 mm from the
 previous row's fitted center.
 
 ```bash
-.venv/bin/python -m laser_daq rows <common options> \
+python -m laser_daq rows <common options> \
   --first-center <r0c15 midpoint Y> --z <center_z_mm> --tune 90 \
   --y-min 0 --y-max 59.8 \
   --output-dir laser_self_trigger/<moduleid>_rows_c15_<date>
@@ -201,7 +201,7 @@ line with a pitch near 1.3 mm (module 667: 1.296 mm/row).
 Z, 0.1 mm steps), one pixel at a time:
 
 ```bash
-.venv/bin/python -m laser_daq yz <common options> \
+python -m laser_daq yz <common options> \
   --rows-json laser_self_trigger/<moduleid>_rows_c15_<date>/rows.json \
   --z-center <center_z_mm> --tune 90 --duration 1 \
   --output-dir laser_self_trigger/<moduleid>_yz_c15_<date>
@@ -222,7 +222,7 @@ the first row every 147 points to track drift.
 To print the positions:
 
 ```bash
-.venv/bin/python -c '
+python -c '
 import json
 d = json.load(open("laser_self_trigger/<yz run>/yz_diagnostics.json"))
 for f in d["local_peak_fits"]:
@@ -242,7 +242,7 @@ Steps 2, 3 and 5 run at TUNE 90, and `mip` finds each pixel's own TUNE. To find
 the TUNE for mean TOT ≈ 100 on one pixel yourself (higher TUNE means less light):
 
 ```bash
-.venv/bin/python -m laser_daq tune <common options> \
+python -m laser_daq tune <common options> \
   --row 0 --col 15 --position <Y> --z <Z> \
   --values 100 98 96 94 92 90 88 86 84 82 80 --duration 2 --no-analysis \
   --output-dir laser_self_trigger/<moduleid>_tune_r0c15_<date>
@@ -269,19 +269,19 @@ failing point is marked incomplete and earlier points are kept.
 To redraw the plots without hardware:
 
 ```bash
-.venv/bin/python -c 'from laser_daq.yz import plot_maps; plot_maps("laser_self_trigger/<yz run>")'
-.venv/bin/python -c 'from laser_daq.mip import plot_mip; plot_mip("laser_self_trigger/<mip run>")'
+python -c 'from laser_daq.yz import plot_maps; plot_maps("laser_self_trigger/<yz run>")'
+python -c 'from laser_daq.mip import plot_mip; plot_mip("laser_self_trigger/<mip run>")'
 ```
 
 ## Other commands
 
 ```bash
 # One point at a fixed Y and TUNE
-.venv/bin/python -m laser_daq acquire <common options> --row 0 --col 15 \
+python -m laser_daq acquire <common options> --row 0 --col 15 \
   --position 38.33 --tune 96.4 --output-dir laser_self_trigger/<name>
 
 # Y sequence: start included, stop excluded; negative --step for descending
-.venv/bin/python -m laser_daq position <common options> --row 0 --col 15 \
+python -m laser_daq position <common options> --row 0 --col 15 \
   --start 37.3 --stop 39.4 --step 0.1 --tune 96.4 --output-dir laser_self_trigger/<name>
 ```
 
@@ -405,8 +405,8 @@ event counter, and checks trigger readiness.
 These run offline and open no hardware:
 
 ```bash
-.venv/bin/python -m unittest discover -s tests -p 'test_laser_*.py' -v
-.venv/bin/python -m unittest discover -s tests -p test_motion_safety.py -v
+python -m unittest discover -s tests -p 'test_laser_*.py' -v
+python -m unittest discover -s tests -p test_motion_safety.py -v
 ```
 
 On a 19,998-event file, the typed ROOT writer took 0.22 s against 24.9 s for

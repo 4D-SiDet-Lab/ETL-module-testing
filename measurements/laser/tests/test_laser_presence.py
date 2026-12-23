@@ -16,7 +16,7 @@ from laser_daq.session import HardwareSession
 from laser_daq.cli import main
 
 BASELINE = str(Path(__file__).resolve().parents[1] /
-    "results/667/2026-09-14-15-25-57/module_667_etroc_1_baseline_auto.yaml")
+    "tests/fixtures/baseline_667.yaml")
 
 
 def port(device, serial=None, description="FT232R USB UART", vid=0x0403, pid=0x6001):

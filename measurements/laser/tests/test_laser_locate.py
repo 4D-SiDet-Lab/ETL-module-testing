@@ -14,7 +14,7 @@ from laser_daq.locate import half_max_center, raster, run_locate, stepped_axis
 from laser_daq.session import HardwareSession
 
 BASELINE = str(Path(__file__).resolve().parents[1] /
-    "results/667/2026-09-14-15-25-57/module_667_etroc_1_baseline_auto.yaml")
+    "tests/fixtures/baseline_667.yaml")
 
 
 class FakeSession:

@@ -6,8 +6,8 @@ The BSC203 stage uses channel 1 for Y and channel 2 for X. `--axis y` and
 `--axis x` are aliases for `--channel 1` and `--channel 2`:
 
 ```bash
-.venv/bin/python dy_motion_v1.py --home --axis y
-.venv/bin/python dy_motion_v1.py --home --axis x
+python dy_motion_v1.py --home --axis y
+python dy_motion_v1.py --home --axis x
 ```
 
 After a power loss the BSC203 reverts to a stored max move velocity of about

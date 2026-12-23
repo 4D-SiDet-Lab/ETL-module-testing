@@ -29,7 +29,7 @@ off (see "Emission button" below).
 Activate the environment containing `pyserial`, then select your laser port:
 
 ```bash
-source .venv/bin/activate
+source setup.sh
 python pilas_controller.py --list-ports
 export PILAS_PORT=/dev/serial/by-id/YOUR_LASER_ID
 ```

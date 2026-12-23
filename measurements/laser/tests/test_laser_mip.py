@@ -13,7 +13,7 @@ from laser_daq.config import Settings
 from laser_daq.mip import find_mip_tune, pitch_positions, rows_positions, run_mip, tilt_positions
 
 ROOT = Path(__file__).resolve().parents[1]
-BASELINE = str(ROOT / "results/667/2026-09-14-15-25-57/module_667_etroc_1_baseline_auto.yaml")
+BASELINE = str(ROOT / "tests/fixtures/baseline_667.yaml")
 TILT = ROOT / "tests/fixtures/yz_c15_tilt.json"  # apex line and peak fits of the 2026-10-28 yz scan
 ROWS = ROOT / "tests/fixtures/rows_c15_fit.json"  # fitted Y centers of the 2026-10-28 rows scan (Z 9.925)
 

@@ -13,7 +13,7 @@ from laser_daq.config import Settings
 from laser_daq.rows import run_row_scan
 
 BASELINE = str(Path(__file__).resolve().parents[1] /
-    "results/667/2026-09-14-15-25-57/module_667_etroc_1_baseline_auto.yaml")
+    "tests/fixtures/baseline_667.yaml")
 PITCH = 1.29  # deliberately not the 1.3 mm guess
 
 

@@ -8,8 +8,8 @@ count probe. X is not moved. All axes must pass the usual locks (enabled, homed,
 X/Y; homed lab jack) before any motion or trigger start.
 
 ```bash
-.venv/bin/python -m laser_daq locate \
-  --baseline-yaml results/667/2026-09-14-15-25-57/module_667_etroc_1_baseline_auto.yaml \
+python -m laser_daq locate \
+  --baseline-yaml ../../module_test_sw/results/667/2026-09-14-15-25-57/module_667_etroc_1_baseline_auto.yaml \
   --y-min 0 --y-max 59.8 --z-start 0 --z-stop 10 --prefilter --tune 90 \
   --output-dir laser_self_trigger/locate_review --dry-run
 ```
@@ -102,8 +102,8 @@ curvature, R² ≥ 0.9, bracketed peak). The first window is centered on
 (`--direction`). Only one pixel is enabled at a time.
 
 ```bash
-.venv/bin/python -m laser_daq rows \
-  --baseline-yaml results/667/2026-09-14-15-25-57/module_667_etroc_1_baseline_auto.yaml \
+python -m laser_daq rows \
+  --baseline-yaml ../../module_test_sw/results/667/2026-09-14-15-25-57/module_667_etroc_1_baseline_auto.yaml \
   --first-center 38.330001 --z 9.925012 --tune 96.4 --y-min 0 --y-max 59.8 \
   --decode-mode merge-low-high --output-dir laser_self_trigger/rows_review --dry-run
 ```

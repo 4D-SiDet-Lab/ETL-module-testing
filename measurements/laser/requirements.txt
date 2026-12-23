@@ -1,0 +1,5 @@
+# Needed on top of module_test_sw/requirements.txt
+matplotlib
+pylablib>=1.4.5
+pyserial>=3.5
+uproot>=5.7.4

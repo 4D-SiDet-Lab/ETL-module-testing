@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Plot Siglent repetition-period runs at tune 90 with the 4 ms scan reference.
 
-Run from the repository root with .venv/bin/python laser_self_trigger/plot_pulse_timing.py.
+Run from the laser/ folder with python laser_self_trigger/plot_pulse_timing.py.
 TOT statistics and timing fits come from the existing selected-pair summaries.
 """
 

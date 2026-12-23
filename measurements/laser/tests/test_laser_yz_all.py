@@ -16,7 +16,7 @@ from laser_daq.yz import (alternating_order, diagnose, grid_plan, local_peak_fit
                           point_diagnostics, run_yz)
 
 BASELINE = str(Path(__file__).resolve().parents[1] /
-    "results/667/2026-09-14-15-25-57/module_667_etroc_1_baseline_auto.yaml")
+    "tests/fixtures/baseline_667.yaml")
 TILT = .02  # dZ/dY of the synthetic peak ridge
 
 

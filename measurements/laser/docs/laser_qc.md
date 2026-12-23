@@ -8,11 +8,11 @@ analysis. It adds only adaptive row selection and quadratic centering. There
 is no separate production simulator: fake inputs exercise this same workflow
 in `tests/test_laser_qc.py`.
 
-From the repository root, use the hardware environment from `setup.sh`:
+From the `laser/` folder, use the hardware environment from `setup.sh`:
 
 ```bash
-.venv/bin/python -m laser_daq qc \
-  --baseline-yaml results/667/2026-09-14-15-25-57/module_667_etroc_1_baseline_auto.yaml \
+python -m laser_daq qc \
+  --baseline-yaml ../../module_test_sw/results/667/2026-09-14-15-25-57/module_667_etroc_1_baseline_auto.yaml \
   --stage-port /dev/ttyUSB0 --pilas-port /dev/ttyUSB2 \
   --decode-mode merge-low-high --tune 90 \
   --y-min "$QC_CLEAR_Y_MIN_MM" --y-max "$QC_CLEAR_Y_MAX_MM" \
@@ -70,8 +70,8 @@ completed, not that measured timing performance passed a QC specification.
 Offline checks:
 
 ```bash
-.venv/bin/python -m unittest discover -s tests -p test_laser_qc.py -v
-.venv/bin/python -m unittest discover -s tests -p test_laser_daq.py -v
+python -m unittest discover -s tests -p test_laser_qc.py -v
+python -m unittest discover -s tests -p test_laser_daq.py -v
 ```
 
 The fake fixture predicts centers 48.28, 46.95, 45.68, and 44.35 mm from an

@@ -1,6 +1,6 @@
 # Exporting pixel positions
 
-Run from the repository root:
+Run from the `laser/` folder:
 
 ```bash
 python laser_self_trigger/fit_position_scans.py --moduleid 667
@@ -9,7 +9,7 @@ python laser_self_trigger/fit_position_scans.py --moduleid 667
 The script fits the six configured September scans, produces the existing plots
 and comparison table, and writes `outputs/667/pixel_positions.json`. The module
 ID defaults to `667`, matching the current scan scripts. The output path is
-relative to the repository root regardless of the working directory. Rerunning
+relative to the `laser/` folder regardless of the working directory. Rerunning
 replaces this module's position file with the current set of fitted pixels.
 
 The JSON contains measured stage Y positions in millimeters, keyed by pixel

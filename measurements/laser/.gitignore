@@ -1,0 +1,13 @@
+__pycache__/
+.venv/
+*~
+\#*\#
+# Runs write their data here
+/laser_self_trigger/*/
+/results/
+/outputs/
+/dy_laser_self_trigger_run/
+/lpgbt_adc_calibrations.json
+*.root
+*.pkl
+*.dat
