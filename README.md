@@ -2,6 +2,8 @@
 
 Software for testing LGAD modules for the CMS Endcap Timing Layer (ETL) for test stands at FNAL and MIT.
 
+The laser tests are in [measurements/laser/](measurements/laser/README.md). All other measurements are in `module_test_sw`.
+
 ## Getting started
 
 This repo includes [module_test_sw](https://gitlab.cern.ch/cms-etl-electronics/module_test_sw) as a submodule, so clone it with:

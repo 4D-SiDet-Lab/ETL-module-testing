@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "devices": {
+    "49123844": {
+      "model": "MLJ150",
+      "homed_at": "2026-12-11T16:59:39.026472+00:00",
+      "source": "labjack_controller.LabJack.home"
+    }
+  }
+}
